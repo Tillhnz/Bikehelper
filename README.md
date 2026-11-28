@@ -218,6 +218,24 @@ Am Rad trägst du die Werte aus dem Maßblatt deines Fitters ein (Ausgangs- und 
 
 Die Geometrie liegt in `frontend/src/components/fitGeometry.js`: Stack und Reach kommen aus einer Tabelle üblicher Rennradmaße nach Rahmengröße, Gabel und Hinterbau werden daraus gerechnet. Nur Sattel, Lenker und Vorbau folgen den eingetragenen Werten. Projiziert wird von Hand, es gibt keine 3D-Bibliothek.
 
+### Körpermaße
+
+Unter *Einstellungen → Profil* trägst du **Körpergröße** und **Innenbeinlänge** ein (barfuß an der Wand, Buch waagerecht in den Schritt, Boden bis Oberkante). Damit
+
+* zeigt das Fitting jeden Längenwert zusätzlich als Anteil deines Körpers (Sattelhöhe und Sattelversatz an der Innenbeinlänge, Sattel bis Lenker und Überhöhung an der Körpergröße),
+* weist es auf Ausreißer hin, wo es eine verbreitete Faustregel gibt: Sattelhöhe 86,5 bis 89,5 % der Innenbeinlänge (nach Greg LeMond rund 88,3 %), Kurbellänge 20 bis 21,5 %. Für die übrigen Maße gibt es keinen belastbaren Richtwert, der Anteil dient dort nur zum Vergleichen,
+* rechnet die Kameraanalyse ihre Sattelvorschläge mit deiner echten Beinlänge statt mit einer Annahme. Wie stark ein Zentimeter Sattelhöhe den Kniewinkel ändert, hängt an der Beinlänge: `dθ/dd = 2 / (L · cos(θ/2))`, bei 85 cm und 150° rund 5°/cm, bei 95 cm rund 4°/cm (`degPerCm` in `fitPose.js`).
+
+Beim Anlegen eines Fittings kannst du **Werte von einem anderen Rad übernehmen**: Dein Körper ist derselbe, die optimierte Position des einen Rads ist der beste Startpunkt für das nächste.
+
+### Handy als zweite Kamera
+
+Für die Frontansicht braucht es keine zweite USB-Kamera: Am Laptop „Handy als zweite Kamera“ wählen, auf dem Handy *Einstellungen → Handy als zweite Kamera* (`/zweitkamera`) öffnen und auf „Bild senden“ tippen. Beide Geräte müssen am selben Konto angemeldet sein; das Handy findet die offene Kopplung von allein, sonst tippt man den sechsstelligen Code ein (Zeichensatz ohne I, O, 0 und 1).
+
+Technisch ist das WebRTC: Der Server vermittelt über `WS /api/fit/signal/{code}` nur den Verbindungsaufbau und reicht dabei kurze Textnachrichten durch. **Das Videobild läuft direkt von Gerät zu Gerät und erreicht den Server nie.** Angemeldet wird über das WebSocket-Unterprotokoll (`["bearer", <Token>]`), damit das Token nicht in Server-Protokollen landet. Eine Kopplung gilt 15 Minuten, gehört genau einem Konto und liegt nur im Arbeitsspeicher — BikeHelper läuft mit einem Serverprozess, nach einem Neustart koppelt man neu.
+
+Voraussetzungen: HTTPS auf beiden Geräten, **gleiches Netz** (im WLAN finden sich die Geräte über ihre lokalen Adressen) und im Nginx Proxy Manager muss für den Proxy-Host **Websockets Support** eingeschaltet sein. Hängen Laptop und Handy in verschiedenen Netzen, braucht es einen STUN- und meist auch einen TURN-Server; die trägt der Administrator über `FIT_STUN_URL`, `FIT_TURN_URL`, `FIT_TURN_USER` und `FIT_TURN_PASSWORD` ein.
+
 Die **Kameraanalyse** (Beta) misst die Sitzposition aus einem Video. Ablauf: Kamera seitlich stellen, 15 s aufnehmen, Kamera vor das Rad stellen, noch einmal 15 s aufnehmen. Zwei Kameras gleichzeitig braucht es nicht. Danach wird die Aufnahme Bild für Bild ausgewertet (20 Abtastungen je Sekunde) und in einem Abspieler mit Skelett, Winkelbögen und Hilfslinien gezeigt, Bild für Bild durchsteppbar.
 
 Gemessen wird von der Seite: Kniewinkel bei größter Streckung und stärkster Beugung, engster Hüftwinkel, Rücken zur Waagerechten, Ellbogen, Arm zu Oberkörper, Trittfrequenz. Von vorn: Kniespur links und rechts, Beckenschaukeln, Schulterschiefe. Daraus entstehen Handlungsempfehlungen mit konkreter Zahl („Sattel etwa 10 mm höher“), bei eingetragenem Fitting mit Zielwert. Gerechnet wird mit etwa 5° Kniewinkel je cm Sattelhöhe, jeder Vorschlag ist auf 1 cm begrenzt.

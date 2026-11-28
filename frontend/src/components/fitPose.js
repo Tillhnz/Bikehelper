@@ -179,14 +179,22 @@ export const FRONT_RANGES = {
   shoulder_tilt: { label: "Schulterschiefe", lo: 0, hi: 4, unit: "°" },
 };
 
-// So viel ändert sich der Kniewinkel bei einem Zentimeter Sattelhöhe (aus der Beingeometrie gerechnet,
-// etwa 5 Grad). Wir rechnen vorsichtig und begrenzen jeden Vorschlag auf einen Zentimeter.
-const DEG_PER_CM = 5.5;
+// Wie stark ändert ein Zentimeter Sattelhöhe den Kniewinkel? Das hängt an der Beinlänge und am Winkel selbst:
+// Mit gleich langen Ober- und Unterschenkeln ist der Abstand Hüfte–Knöchel d = L · sin(θ/2), also dθ/dd = 2 / (L · cos(θ/2)).
+// Vom Sattelweg entlang des Sitzrohrs kommen davon etwa 95 % beim Abstand zum Pedal an. Ohne Innenbeinlänge
+// rechnen wir mit 85 cm. Jeder Vorschlag bleibt trotzdem auf einen Zentimeter begrenzt.
+export const DEFAULT_LEG_CM = 85;
+
+export function degPerCm(inseamCm, kneeDeg = 150) {
+  const L = inseamCm >= 50 && inseamCm <= 120 ? inseamCm : DEFAULT_LEG_CM;
+  const half = (Math.min(175, Math.max(90, kneeDeg)) / 2) * (Math.PI / 180);
+  return 0.95 * (2 / (L * Math.cos(half))) * (180 / Math.PI);
+}
 const mm = (cm) => Math.round(Math.max(-10, Math.min(10, cm * 10)) / 5) * 5;
 const num = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
 
-/** Handlungsempfehlungen aus den Messwerten. fit: zuletzt eingetragenes Fitting (optional). */
-export function advise(metrics, fit) {
+/** Handlungsempfehlungen aus den Messwerten. fit: zuletzt eingetragenes Fitting, body: Körpermaße (beides optional). */
+export function advise(metrics, fit, body = {}) {
   const out = [];
   const s = metrics.side, f = metrics.front;
   const add = (level, title, text) => out.push({ level, title, text });
@@ -197,16 +205,20 @@ export function advise(metrics, fit) {
 
   if (s && !s.error) {
     const k = s.knee_bdc, R = RANGES.knee_bdc;
+    const inseam = typeof body.inseam_cm === "number" ? body.inseam_cm : null;
+    const perCm = degPerCm(inseam, k == null ? R.ideal : (k + R.ideal) / 2);
+    const basis = inseam ? ` Gerechnet mit deiner Innenbeinlänge von ${num(inseam)} cm: ein Zentimeter Sattelhöhe ändert den Kniewinkel um etwa ${num(perCm)}°.`
+      : ` Gerechnet mit einer angenommenen Beinlänge von ${DEFAULT_LEG_CM} cm. Trage deine Innenbeinlänge in den Einstellungen ein, dann wird der Vorschlag genauer.`;
     if (k != null && k !== 0 && (k < R.lo || k > R.hi)) {
       const up = k < R.lo;
-      const raw = (up ? R.ideal - k : k - R.ideal) / DEG_PER_CM;     // rechnerischer Unterschied in cm
+      const raw = (up ? R.ideal - k : k - R.ideal) / perCm;          // rechnerischer Unterschied in cm
       const step = mm(raw);
       const d = (up ? 1 : -1) * step / 10;
       const capped = raw * 10 > step + 1 ? ` Rechnerisch wären es ${num(raw)} cm. Geh die Strecke in Stufen: erst ${step} mm, dann neu messen.` : "";
       add("act", `Sattel etwa ${step} mm ${up ? "höher" : "tiefer"}`,
         up
-          ? `Das Knie bleibt unten mit ${num(k)}° deutlich gebeugt, empfohlen sind ${R.lo} bis ${R.hi}°. Stelle den Sattel in Schritten von 5 mm höher und fahre jede Stufe ein paar Ausfahrten.${capped}${target("saddle_height", d)}`
-          : `Das Bein ist unten mit ${num(k)}° fast durchgestreckt, empfohlen sind ${R.lo} bis ${R.hi}°. Ein zu hoher Sattel belastet die Kniekehle und lässt das Becken kippeln.${capped}${target("saddle_height", d)}`);
+          ? `Das Knie bleibt unten mit ${num(k)}° deutlich gebeugt, empfohlen sind ${R.lo} bis ${R.hi}°. Stelle den Sattel in Schritten von 5 mm höher und fahre jede Stufe ein paar Ausfahrten.${capped}${target("saddle_height", d)}${basis}`
+          : `Das Bein ist unten mit ${num(k)}° fast durchgestreckt, empfohlen sind ${R.lo} bis ${R.hi}°. Ein zu hoher Sattel belastet die Kniekehle und lässt das Becken kippeln.${capped}${target("saddle_height", d)}${basis}`);
     } else if (k != null) {
       add("ok", "Sattelhöhe passt", `Der Kniewinkel liegt mit ${num(k)}° im empfohlenen Bereich von ${R.lo} bis ${R.hi}°.`);
     }

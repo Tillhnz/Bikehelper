@@ -747,7 +747,7 @@ const FIT_HEAD = [
 const fitNum = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
 const fitSign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + fitNum(Math.abs(v));
 
-function FittingForm({ fields, initial, onSave, onCancel }) {
+function FittingForm({ fields, initial, others = [], onSave, onCancel }) {
   const toForm = (f) => ({
     fitted_on: f?.fitted_on || today(),
     fitter: f?.fitter || "", saddle_model: f?.saddle_model || "", pedal_system: f?.pedal_system || "",
@@ -760,6 +760,18 @@ function FittingForm({ fields, initial, onSave, onCancel }) {
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
   const setVal = (col, k, v) => setForm((p) => ({ ...p, [col]: { ...p[col], [k]: v } }));
+
+  // Dein Körper ist derselbe: Die optimierten Werte eines anderen Rads sind der beste Startpunkt.
+  function takeOver(id) {
+    const src = others.find((o) => String(o.id) === String(id));
+    if (!src) return;
+    setForm((p) => ({
+      ...p,
+      saddle_model: src.saddle_model || p.saddle_model, pedal_system: src.pedal_system || p.pedal_system,
+      crank_mm: src.crank_mm ?? p.crank_mm,
+      initial: Object.fromEntries(fields.map((x) => [x.key, src.optimized?.[x.key] ?? src.initial?.[x.key] ?? ""])),
+    }));
+  }
 
   async function submit(e) {
     e.preventDefault();
@@ -784,6 +796,14 @@ function FittingForm({ fields, initial, onSave, onCancel }) {
           <label key={k}>{label}<input type={type} step={type === "number" ? "0.5" : undefined} value={form[k]} onChange={(e) => set(k, e.target.value)} /></label>
         ))}
       </div>
+      {others.length > 0 && (
+        <label className="fit-take">Werte von einem anderen Rad übernehmen
+          <select defaultValue="" onChange={(e) => { takeOver(e.target.value); e.target.value = ""; }}>
+            <option value="">bitte wählen</option>
+            {others.map((o) => <option key={o.id} value={o.id}>{o.bike_name} · {fmtDate(o.fitted_on)}</option>)}
+          </select>
+        </label>
+      )}
       <div className="fit-grid" role="group" aria-label="Messwerte">
         <span className="fit-col-h">Messwert</span><span className="fit-col-h">Ausgangsposition</span><span className="fit-col-h">Optimiert</span>
         {fields.map((f) => (
@@ -807,12 +827,28 @@ function FittingForm({ fields, initial, onSave, onCancel }) {
   );
 }
 
-function FittingCard({ fit, fields, onEdit, onDelete, latest }) {
+function FittingCard({ fit, fields, body = {}, typical = {}, onEdit, onDelete, latest }) {
   const rows = fields.filter((f) => fit.initial?.[f.key] != null || fit.optimized?.[f.key] != null);
   const show = (f, v) => (v == null ? "–" : f.kind === "num" ? `${fitNum(v)} ${f.unit}` : v);
+  // Anteil am Körpermaß: macht die Werte vergleichbar und auf das nächste Rad übertragbar
+  const base = { inseam: body.inseam_cm, height: body.height_cm };
+  const shareOf = (ref, cm) => (ref && base[ref] && typeof cm === "number" ? (cm / base[ref]) * 100 : null);
+  const share = (f, v) => (f.kind === "num" && f.unit === "cm" ? shareOf(f.ref, v) : null);
+  const crankShare = fit.crank_mm && base.inseam ? (fit.crank_mm / 10 / base.inseam) * 100 : null;
+  const notes = [];
+  for (const f of rows) {
+    const t = typical[f.key], p = share(f, fit.optimized?.[f.key]);
+    if (t && p != null && (p < t.lo || p > t.hi)) {
+      notes.push(`${f.label}: ${fitNum(p)} % der Innenbeinlänge, verbreitet sind ${fitNum(t.lo)} bis ${fitNum(t.hi)} %. Dein Fitter hat das gemessen, die Faustregel ist nur eine grobe Einordnung.`);
+    }
+  }
+  if (crankShare != null && typical.crank && (crankShare < typical.crank.lo || crankShare > typical.crank.hi)) {
+    notes.push(`Kurbel: ${fitNum(crankShare)} % der Innenbeinlänge, verbreitet sind ${fitNum(typical.crank.lo)} bis ${fitNum(typical.crank.hi)} %.`);
+  }
   const head = [
     fit.saddle_model && ["Sattel", fit.saddle_model], fit.pedal_system && ["Pedale", fit.pedal_system],
-    fit.crank_mm && ["Kurbel", `${fitNum(fit.crank_mm)} mm`], fit.frame_size && ["Rahmen", fit.frame_size],
+    fit.crank_mm && ["Kurbel", `${fitNum(fit.crank_mm)} mm${crankShare != null ? ` · ${fitNum(crankShare)} % IBL` : ""}`],
+    fit.frame_size && ["Rahmen", fit.frame_size],
   ].filter(Boolean);
   return (
     <div className="fit-card">
@@ -830,16 +866,21 @@ function FittingCard({ fit, fields, onEdit, onDelete, latest }) {
           <div className="fit-row fit-row-h" role="row"><span role="columnheader">Messwert</span><span role="columnheader">Vorher</span><span role="columnheader">Optimiert</span><span role="columnheader">Änderung</span></div>
           {rows.map((f) => {
             const a = fit.initial?.[f.key]; const b = fit.optimized?.[f.key];
+            const p = share(f, b);
             return (
               <div key={f.key} className="fit-row" role="row">
                 <span role="cell">{f.label}</span>
                 <span role="cell">{show(f, a)}</span>
-                <span role="cell"><strong>{show(f, b)}</strong></span>
+                <span role="cell"><strong>{show(f, b)}</strong>{p != null && <span className="muted small"> · {fitNum(p)} % {f.ref === "inseam" ? "IBL" : "Größe"}</span>}</span>
                 <span role="cell" className="fit-delta">{f.kind === "num" && a != null && b != null && a !== b ? <span className="chip chip-wet">{fitSign(b - a)} {f.unit}</span> : ""}</span>
               </div>
             );
           })}
         </div>
+      )}
+      {notes.map((n) => <p key={n} className="muted small">{n}</p>)}
+      {!base.inseam && rows.length > 0 && (
+        <p className="muted small">Trage unter <Link to="/settings">Einstellungen</Link> Körpergröße und Innenbeinlänge ein, dann zeigt BikeHelper die Werte auch als Anteil deines Körpers (IBL = Innenbeinlänge) und überträgt sie leichter auf das nächste Rad.</p>
       )}
       {fit.notes && <p className="small fit-notes">{fit.notes}</p>}
     </div>
@@ -862,13 +903,19 @@ function FitViews({ fit }) {
 }
 
 function FittingPanel({ bike }) {
-  const [fields, setFields] = useState([]);
+  const [meta, setMeta] = useState({ fields: [], body: {}, typical: {} });
+  const [others, setOthers] = useState([]);
+  const fields = meta.fields;
   const [fits, setFits] = useState([]);
   const [editing, setEditing] = useState(null); // null | "new" | fitting
   const [all, setAll] = useState(false);
 
   const load = useCallback(() => api.get(`/bikes/${bike.id}/fittings`).then(setFits).catch(() => {}), [bike.id]);
-  useEffect(() => { load(); api.get("/fitting/fields").then(setFields).catch(() => {}); }, [load]);
+  useEffect(() => {
+    load();
+    api.get("/fitting/fields").then((r) => setMeta({ fields: r.fields || [], body: r.body || {}, typical: r.typical || {} })).catch(() => {});
+    api.get("/fittings").then((r) => setOthers(r.filter((f) => f.bike_id !== bike.id))).catch(() => {});
+  }, [load, bike.id]);
 
   async function save(data) {
     if (editing === "new") await api.post(`/bikes/${bike.id}/fittings`, data);
@@ -898,11 +945,11 @@ function FittingPanel({ bike }) {
       {open && (
         <div id={`fit-body-${bike.id}`}>
           {fits.length === 0 && !editing && <p className="muted small">Trage hier die Werte aus dem Maßblatt deines Fitters ein: Sattelhöhe, Versatz, Vorbau, Lenker und mehr, vorher und nachher.</p>}
-          {editing && fields.length > 0 && <FittingForm fields={fields} initial={editing === "new" ? null : editing} onSave={save} onCancel={() => setEditing(null)} />}
+          {editing && fields.length > 0 && <FittingForm fields={fields} initial={editing === "new" ? null : editing} others={editing === "new" ? others : []} onSave={save} onCancel={() => setEditing(null)} />}
           {!editing && latest && <FitViews fit={latest} />}
-          {!editing && shown.map((f, i) => <FittingCard key={f.id} fit={f} fields={fields} latest={i === 0 && fits.length > 1} onEdit={() => setEditing(f)} onDelete={() => remove(f)} />)}
+          {!editing && shown.map((f, i) => <FittingCard key={f.id} fit={f} fields={fields} body={meta.body} typical={meta.typical} latest={i === 0 && fits.length > 1} onEdit={() => setEditing(f)} onDelete={() => remove(f)} />)}
           {!editing && fits.length > 1 && <button className="link small" onClick={() => setAll(!all)}>{all ? "Frühere ausblenden" : `Frühere Fittings anzeigen (${fits.length - 1})`}</button>}
-          {!editing && <FitCamera bike={bike} fitting={latest} />}
+          {!editing && <FitCamera bike={bike} fitting={latest} body={meta.body} />}
         </div>
       )}
     </section>

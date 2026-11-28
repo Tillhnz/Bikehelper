@@ -7,24 +7,30 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import BikeFitCapture, BikeFitting, User
+from ..models import Bike, BikeFitCapture, BikeFitting, User
 from ..security import current_user
 from .garage import _own_bike
 
 router = APIRouter(prefix="/api", tags=["fitting"])
 
-# Felder des Maßblatts: Schlüssel -> (Bezeichnung, Einheit, Art, kleinster, größter Wert). Art: num oder text.
-FIELDS: dict[str, tuple[str, str, str, float, float]] = {
-    "saddle_height": ("Sattelhöhe", "cm", "num", 40, 110),
-    "saddle_setback": ("Sattelversatz", "cm", "num", -30, 30),
-    "saddle_to_bar": ("Sattelspitze bis Armauflagen oder Lenker", "cm", "num", 30, 100),
-    "drop": ("Überhöhung", "cm", "num", -15, 35),
-    "bar_width": ("Lenkerbreite", "mm", "num", 250, 560),
-    "stem_length": ("Vorbaulänge", "mm", "num", 30, 200),
-    "stem_angle": ("Vorbauwinkel", "°", "num", -40, 40),
-    "saddle_tilt": ("Sattelneigung", "°", "num", -20, 20),
-    "lever_tilt": ("Bremsgriffneigung", "", "text", 0, 0),
+# Felder des Maßblatts: Schlüssel -> (Bezeichnung, Einheit, Art, kleinster, größter Wert, Bezugsmaß).
+# Art: num oder text. Bezugsmaß: inseam oder height, dann zeigt die App den Wert auch als Anteil des Körpers.
+FIELDS: dict[str, tuple[str, str, str, float, float, str | None]] = {
+    "saddle_height": ("Sattelhöhe", "cm", "num", 40, 110, "inseam"),
+    "saddle_setback": ("Sattelversatz", "cm", "num", -30, 30, "inseam"),
+    "saddle_to_bar": ("Sattelspitze bis Armauflagen oder Lenker", "cm", "num", 30, 100, "height"),
+    "drop": ("Überhöhung", "cm", "num", -15, 35, "height"),
+    "bar_width": ("Lenkerbreite", "mm", "num", 250, 560, None),
+    "stem_length": ("Vorbaulänge", "mm", "num", 30, 200, None),
+    "stem_angle": ("Vorbauwinkel", "°", "num", -40, 40, None),
+    "saddle_tilt": ("Sattelneigung", "°", "num", -20, 20, None),
+    "lever_tilt": ("Bremsgriffneigung", "", "text", 0, 0, None),
 }
+
+# Nur dort, wo es eine verbreitete Faustregel gibt. Sattelhöhe: etwa 88,3 % der Innenbeinlänge (nach Greg LeMond),
+# Kurbellänge: rund 20 bis 21,5 % der Innenbeinlänge. Für die übrigen Maße gibt es keinen belastbaren Richtwert,
+# der Anteil dient dort nur zum Vergleichen und Übertragen.
+TYPICAL = {"saddle_height": (86.5, 89.5), "crank": (20.0, 21.5)}
 
 
 def _clean(values: dict | None) -> dict:
@@ -35,7 +41,7 @@ def _clean(values: dict | None) -> dict:
             raise ValueError(f"Unbekanntes Feld: {key}")
         if raw is None or raw == "":
             continue
-        label, _, kind, lo, hi = spec
+        label, _, kind, lo, hi = spec[:5]
         if kind == "text":
             out[key] = str(raw).strip()[:60]
             continue
@@ -91,8 +97,23 @@ def _apply(f: BikeFitting, data: FittingIn) -> None:
 
 
 @router.get("/fitting/fields")
-def fitting_fields():
-    return [{"key": k, "label": v[0], "unit": v[1], "kind": v[2], "min": v[3], "max": v[4]} for k, v in FIELDS.items()]
+def fitting_fields(user: User = Depends(current_user)):
+    """Felder des Maßblatts und die Körpermaße, mit denen die App Anteile ausrechnen kann."""
+    return {
+        "fields": [{"key": k, "label": v[0], "unit": v[1], "kind": v[2], "min": v[3], "max": v[4], "ref": v[5]} for k, v in FIELDS.items()],
+        "body": {"height_cm": user.height_cm, "inseam_cm": user.inseam_cm},
+        "typical": {k: {"lo": lo, "hi": hi} for k, (lo, hi) in TYPICAL.items()},
+    }
+
+
+@router.get("/fittings")
+def all_fittings(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Alle Fittings des Nutzers mit Radnamen, um Werte auf ein anderes Rad zu übertragen."""
+    rows = db.execute(
+        select(BikeFitting, Bike.name).join(Bike, Bike.id == BikeFitting.bike_id)
+        .where(BikeFitting.user_id == user.id).order_by(BikeFitting.fitted_on.desc(), BikeFitting.id.desc())
+    ).all()
+    return [{**_out(f).model_dump(mode="json"), "bike_name": name} for f, name in rows]
 
 
 @router.get("/bikes/{bike_id}/fittings", response_model=list[FittingOut])

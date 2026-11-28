@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-11-28.1",
+    "date": "2026-11-28",
+    "title": "Körpermaße im Profil und das Handy als zweite Kamera",
+    "changes": [
+      "Neu unter Einstellungen → Profil: Körpergröße und Innenbeinlänge. Das Fitting zeigt jeden Längenwert dann zusätzlich als Anteil deines Körpers und weist auf Ausreißer hin, wo es eine verbreitete Faustregel gibt (Sattelhöhe rund 88 % der Innenbeinlänge, Kurbel 20 bis 21,5 %).",
+      "Die Kameraanalyse rechnet ihre Sattelvorschläge jetzt mit deiner echten Beinlänge statt mit einer Annahme. Wie stark ein Zentimeter Sattelhöhe den Kniewinkel ändert, hängt genau davon ab.",
+      "Beim Anlegen eines Fittings lassen sich die Werte eines anderen Rads übernehmen. Dein Körper ist derselbe, die optimierte Position des einen Rads ist der Startpunkt für das nächste.",
+      "Neu: das eigene Handy als zweite Kamera. Am Laptop koppeln, am Handy unter „Handy als zweite Kamera“ auf „Bild senden“ tippen, fertig. Das Handy erscheint am Laptop als zusätzliche Kamera, zum Beispiel für die Frontansicht. Das Bild läuft direkt von Gerät zu Gerät und erreicht den Server nie; er vermittelt nur den Verbindungsaufbau. Beide Geräte müssen am selben Konto angemeldet und im selben Netz sein."
+    ]
+  },
+  {
     "id": "2026-11-22.2",
     "date": "2026-11-22",
     "title": "Nässe zählt nur noch, wo sie wirkt, dazu Restreichweite mit Spanne",

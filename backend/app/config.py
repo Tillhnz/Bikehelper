@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     geo_enabled: bool = True
     nominatim_url: str = "https://nominatim.openstreetmap.org"
 
+    # Handy als zweite Kamera (Bikefitting): Im selben Netz finden sich die Geräte allein. Nur wenn Laptop und Handy
+    # in verschiedenen Netzen hängen, braucht es einen STUN- und meist auch einen TURN-Server.
+    fit_stun_url: str = ""        # z. B. stun:stun.example.org:3478
+    fit_turn_url: str = ""        # z. B. turn:turn.example.org:3478
+    fit_turn_user: str = ""
+    fit_turn_password: str = ""
+
     # intervals.icu: Fahrten (auch von Garmin, Zwift, Polar …) mit dem persönlichen API-Schlüssel abholen
     intervals_enabled: bool = True
     # Gruppen über mehrere BikeHelper-Server (Gastgeber und Gäste). Standardmäßig aus; der Administrator schaltet es in der Oberfläche ein.

@@ -55,6 +55,8 @@ class UserOut(BaseModel):
     strava_connected: bool
     weight_kg: float | None = None
     max_hr: int | None = None
+    height_cm: float | None = None  # Körpergröße in cm, für das Bikefitting
+    inseam_cm: float | None = None  # Innenbeinlänge (Schritthöhe) in cm
     is_admin: bool = False
     role: str = "user"
     mechanic_enabled: bool = False

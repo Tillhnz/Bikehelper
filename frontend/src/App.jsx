@@ -17,6 +17,7 @@ import Rides from "./pages/Rides.jsx";
 import Advisor from "./pages/Advisor.jsx";
 import RideDetail from "./pages/RideDetail.jsx";
 import Stats from "./pages/Stats.jsx";
+import PhoneCamera from "./pages/PhoneCamera.jsx";
 import Settings from "./pages/Settings.jsx";
 import { UiModeContext } from "./uiMode.js";
 import Groups, { GroupDetail, GroupJoin, pendingGroupToken } from "./pages/Groups.jsx";
@@ -122,6 +123,7 @@ export default function App() {
         <Route path="/groups/:id" element={<GroupDetail />} />
         {user.role === "admin" && <Route path="/admin" element={<Admin user={user} />} />}
         <Route path="/settings" element={<Settings user={user} onChange={setUser} />} />
+        <Route path="/zweitkamera" element={<PhoneCamera />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </ErrorBoundary>

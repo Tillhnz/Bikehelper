@@ -25,6 +25,10 @@ class User(Base):
     strava_athlete_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)  # Körpergewicht für den Ratgeber
+    # Körpermaße für das Bikefitting: Innenbeinlänge (Schritthöhe, barfuß an der Wand gemessen) und Körpergröße.
+    # Damit lassen sich Fittingwerte als Anteil des Körpers lesen und auf das nächste Rad übertragen.
+    height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    inseam_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Maximalpuls für die Pulszonen; leer = höchster gemessener Wert
     # Kartenhintergrund: eigener CARTO-Schlüssel (hat Vorrang vor dem Schlüssel des Servers)
     carto_api_key: Mapped[str | None] = mapped_column(String(128), nullable=True)

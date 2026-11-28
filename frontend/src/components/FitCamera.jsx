@@ -4,12 +4,14 @@ import { confirmDialog, toast } from "./feedback.jsx";
 import { FRONT_RANGES, RANGES, advise, analyseFront, analyseSide, framePose } from "./fitPose.js";
 import { drawPose, packPoses, poseAt } from "./fitDraw.js";
 import { MAX_PER_BIKE, deleteClip, listClips, loadClip, saveClip } from "./fitClips.js";
+import { CLOSE_TEXT, connectPeer, iceConfig, openSignal } from "./fitLink.js";
 
 // Kameraanalyse der Sitzposition. Aufnahme, Auswertung und Abspielen laufen im Browser:
 // Die Bilder verlassen den Rechner nicht. Zum Server gehen nur Zahlen, und das nur auf Knopfdruck.
 // Die Erkennung (MediaPipe Pose Landmarker) liegt unter /mediapipe/ und wird beim Bauen des Frontends abgelegt.
 const CAPTURE_S = 15;
 const STEP_FPS = 20;              // so dicht wird die Aufnahme nachher abgetastet
+const PHONE = "__phone__";       // zweite Kamera über das eigene Handy
 
 const VIEWS = {
   side: {
@@ -204,7 +206,7 @@ function Player({ src, times, poses, view, marks, label }) {
 
 // ---------- Hauptteil ----------
 
-export default function FitCamera({ bike, fitting }) {
+export default function FitCamera({ bike, fitting, body = {} }) {
   const [stage, setStage] = useState("idle");      // idle | setup | record | analyse | review
   const [error, setError] = useState("");
   const [devices, setDevices] = useState([]);
@@ -219,7 +221,10 @@ export default function FitCamera({ bike, fitting }) {
   const [compare, setCompare] = useState([]);      // bis zu zwei Kennungen aus dem Zwischenspeicher
   const [busy, setBusy] = useState(false);
 
+  const [phone, setPhone] = useState({ stream: null, code: null, status: "off", error: "" });
   const live = useRef(null), overlay = useRef(null), viewRef = useRef(view), urls = useRef([]);
+  const sig = useRef(null), peer = useRef(null);
+  const ownStream = useRef(true);   // gehört der laufende Strom uns (eigene Kamera) oder dem Handy?
   viewRef.current = view;
   const stream = useRef(null), recorder = useRef(null), landmarker = useRef(null), raf = useRef(0), stop = useRef(false);
 
@@ -231,9 +236,11 @@ export default function FitCamera({ bike, fitting }) {
 
   const release = useCallback(() => {
     stop.current = true;
+    peer.current?.close(); peer.current = null;
+    sig.current?.close(); sig.current = null;
     cancelAnimationFrame(raf.current);
     try { recorder.current?.state === "recording" && recorder.current.stop(); } catch { /* egal */ }
-    stream.current?.getTracks().forEach((t) => t.stop());
+    if (ownStream.current) stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     landmarker.current?.close?.();
     landmarker.current = null;
@@ -264,11 +271,14 @@ export default function FitCamera({ bike, fitting }) {
     stop.current = false;
     (async () => {
       try {
-        stream.current?.getTracks().forEach((t) => t.stop());
-        const s = await navigator.mediaDevices.getUserMedia({
+        if (ownStream.current) stream.current?.getTracks().forEach((t) => t.stop());
+        const usePhone = deviceId === PHONE;
+        if (usePhone && !phone.stream) { setError("Das Handy ist nicht verbunden."); return; }
+        const s = usePhone ? phone.stream : await navigator.mediaDevices.getUserMedia({
           video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } : true,
         });
-        if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
+        ownStream.current = !usePhone;
+        if (dead) { if (!usePhone) s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
         if (live.current) { live.current.srcObject = s; await live.current.play().catch(() => {}); }
         if (!landmarker.current) landmarker.current = await makeLandmarker();
@@ -291,7 +301,41 @@ export default function FitCamera({ bike, fitting }) {
       }
     })();
     return () => { dead = true; cancelAnimationFrame(raf.current); };
-  }, [stage === "setup" || stage === "record", deviceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stage === "setup" || stage === "record", deviceId, phone.stream]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const dropPhone = useCallback(() => {
+    peer.current?.close(); peer.current = null;
+    sig.current?.close(); sig.current = null;
+    setPhone({ stream: null, code: null, status: "off", error: "" });
+    setDeviceId((d) => (d === PHONE ? (devices[0]?.deviceId ?? "") : d));
+  }, [devices]);
+
+  /** Kopplung starten: Der Server vermittelt nur, das Bild läuft direkt vom Handy zum Laptop. */
+  async function linkPhone() {
+    setPhone((p) => ({ ...p, status: "linking", error: "" }));
+    try {
+      const link = await api.post("/fit/link", {});
+      const { iceServers, sameNetworkOnly } = await iceConfig();
+      const s = openSignal(link.code, "host", {
+        onMessage: (m) => peer.current?.handle(m).catch(() => {}),
+        onClose: (e) => setPhone((p) => ({ ...p, error: CLOSE_TEXT[e.code] || p.error })),
+        onError: () => setPhone((p) => ({ ...p, error: "Der Server ist nicht erreichbar." })),
+      });
+      sig.current = s;
+      peer.current = connectPeer({
+        role: "host", signal: s, iceServers,
+        onStream: (ms) => { setPhone((p) => ({ ...p, stream: ms, status: "live" })); setDeviceId(PHONE); },
+        onState: (st) => setPhone((p) => ({
+          ...p,
+          status: st === "connected" ? "live" : st === "failed" ? "failed" : p.status,
+          error: st === "failed" ? "Die Geräte haben sich nicht gefunden. Hängen Laptop und Handy im selben Netz?" : p.error,
+        })),
+      });
+      setPhone((p) => ({ ...p, code: link.code, status: "waiting", lan: sameNetworkOnly }));
+    } catch (e) {
+      setPhone((p) => ({ ...p, status: "off", error: e.message }));
+    }
+  }
 
   function pickMime() {
     const list = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
@@ -334,7 +378,7 @@ export default function FitCamera({ bike, fitting }) {
   }
 
   const metrics = Object.fromEntries(Object.entries(result).map(([k, r]) => [k, r.metrics]));
-  const tips = Object.keys(metrics).length ? advise(metrics, fitting) : [];
+  const tips = Object.keys(metrics).length ? advise(metrics, fitting, body) : [];
 
   async function saveMeasurement() {
     const payload = forServer(metrics);
@@ -402,15 +446,39 @@ export default function FitCamera({ bike, fitting }) {
                   onClick={() => setView(k)}>{cfg.short}{result[k] ? " ✓" : ""}</button>
               ))}
             </div>
-            {devices.length > 1 && (
+            {(devices.length > 1 || phone.stream) && (
               <label className="cam-pick">Kamera
                 <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)} disabled={stage === "record"}>
                   {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Kamera ${i + 1}`}</option>)}
+                  {phone.stream && <option value={PHONE}>Handy</option>}
                 </select>
               </label>
             )}
           </div>
           <p className="muted small">{VIEWS[view].how} Gemessen wird: {VIEWS[view].gives}.</p>
+          <div className="cam-phone">
+            {phone.status === "off" && (
+              <button type="button" className="btn small" onClick={linkPhone} disabled={stage === "record"}>Handy als zweite Kamera</button>
+            )}
+            {phone.status === "linking" && <span className="muted small">Kopplung wird vorbereitet …</span>}
+            {phone.code && phone.status !== "live" && (
+              <div className="cam-pairing">
+                <p className="small">
+                  Öffne BikeHelper auf dem Handy, gehe auf <strong>Zweitkamera</strong> und tippe auf „Bild senden“.
+                  Der Code steht dort schon, sonst von Hand: <strong className="cam-code">{phone.code}</strong>
+                </p>
+                <p className="muted small">Adresse am Handy: {location.origin}/zweitkamera</p>
+                {phone.lan && <p className="muted small">Beide Geräte müssen im selben Netz sein (gleiches WLAN). Für getrennte Netze trägt der Administrator einen STUN- und TURN-Server ein.</p>}
+              </div>
+            )}
+            {phone.status === "live" && (
+              <span className="chips">
+                <span className="chip chip-strong">Handy verbunden</span>
+                <button type="button" className="link small" onClick={dropPhone} disabled={stage === "record"}>trennen</button>
+              </span>
+            )}
+            {phone.error && <span className="error small">{phone.error}</span>}
+          </div>
           <div className="cam-view">
             <video ref={live} muted playsInline />
             <canvas ref={overlay} />

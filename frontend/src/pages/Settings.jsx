@@ -7,6 +7,8 @@ import { getTheme, setTheme } from "../theme.js";
 function ProfileSettings({ user, onChange }) {
   const [weight, setWeight] = useState(user.weight_kg ?? "");
   const [maxHr, setMaxHr] = useState(user.max_hr ?? "");
+  const [height, setHeight] = useState(user.height_cm ?? "");
+  const [inseam, setInseam] = useState(user.inseam_cm ?? "");
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
 
@@ -15,8 +17,9 @@ function ProfileSettings({ user, onChange }) {
     setMsg("");
     setError("");
     try {
-      const r = await api.put("/settings/profile", { weight_kg: weight === "" ? null : Number(weight), max_hr: maxHr === "" ? null : Number(maxHr) });
-      onChange?.({ ...user, weight_kg: r.weight_kg, max_hr: r.max_hr });
+      const n = (v) => (v === "" ? null : Number(String(v).replace(",", ".")));
+      const r = await api.put("/settings/profile", { weight_kg: n(weight), max_hr: n(maxHr), height_cm: n(height), inseam_cm: n(inseam) });
+      onChange?.({ ...user, weight_kg: r.weight_kg, max_hr: r.max_hr, height_cm: r.height_cm, inseam_cm: r.inseam_cm });
       setMsg("Gespeichert.");
     } catch (err) {
       setError(err.message);
@@ -30,9 +33,13 @@ function ProfileSettings({ user, onChange }) {
       <form className="inline-form" onSubmit={save}>
         <label>Körpergewicht (kg)<input type="number" min="30" max="250" step="0.5" value={weight} onChange={(e) => setWeight(e.target.value)} /></label>
         <label>Maximalpuls (bpm)<input type="number" min="120" max="230" step="1" value={maxHr} onChange={(e) => setMaxHr(e.target.value)} placeholder="automatisch" /></label>
+        <label>Körpergröße (cm)<input type="number" min="120" max="230" step="0.5" value={height} onChange={(e) => setHeight(e.target.value)} /></label>
+        <label>Innenbeinlänge (cm)<input type="number" min="50" max="120" step="0.5" value={inseam} onChange={(e) => setInseam(e.target.value)} /></label>
         <button className="btn primary">Speichern</button>
       </form>
       <p className="muted small">Gewicht für Reifendruck und Watt pro Kilo, Maximalpuls für die Pulszonen. Ohne Maximalpuls nimmt BikeHelper den höchsten Wert deiner Fahrten.</p>
+      <p className="muted small"><Link to="/zweitkamera">Handy als zweite Kamera</Link>: Öffne das auf dem Handy, während am Laptop die Kameraanalyse läuft. Das Bild geht direkt von Gerät zu Gerät.</p>
+      <p className="muted small">Körpergröße und Innenbeinlänge braucht das Bikefitting: Damit liest BikeHelper deine Maße auch als Anteil deines Körpers, überträgt sie auf das nächste Rad und rechnet die Vorschläge der Kameraanalyse mit deiner echten Beinlänge. Innenbeinlänge misst du barfuß mit dem Rücken zur Wand: ein Buch waagerecht in den Schritt ziehen und vom Boden bis zur Oberkante messen.</p>
       {msg && <p className="ok" role="status">{msg}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>

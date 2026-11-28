@@ -1724,3 +1724,11 @@ h1 { text-shadow: 0 2px 24px color-mix(in srgb, var(--celeste) 25%, transparent)
 .fit-views{margin-top:.8rem;display:grid;gap:.5rem}
 .fit-views .seg{display:flex;gap:.35rem;flex-wrap:wrap}
 .fit-views .fit-diagram,.fit-views .fit-model{margin-top:0}
+
+/* Handy als zweite Kamera */
+.cam-phone{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.cam-pairing{display:grid;gap:.2rem}
+.cam-pairing p{margin:0}
+.cam-code{letter-spacing:.14em;font-size:1.1rem}
+.phone-cam .cam-view{max-width:720px;margin-inline:auto}
+.phone-cam .inline-form{align-items:end}
