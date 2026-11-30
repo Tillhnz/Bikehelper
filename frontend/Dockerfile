@@ -3,9 +3,8 @@ FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-# Kameraanalyse: Bewegungserkennung (MediaPipe) samt Modell kommt beim Bauen ins Frontend und wird von dort ausgeliefert,
-# der Browser lädt also nichts von Fremdservern. Bewusst nicht in package.json, damit package-lock.json unverändert bleibt.
-RUN npm install --no-save --no-audit --no-fund @mediapipe/tasks-vision@0.10.14
+# Kameraanalyse: Bewegungserkennung (MediaPipe, steht in package.json) samt Modell kommt beim Bauen ins Frontend und
+# wird von dort ausgeliefert, der Browser lädt also nichts von Fremdservern.
 COPY . .
 RUN mkdir -p public/mediapipe && cp -r node_modules/@mediapipe/tasks-vision/wasm public/mediapipe/wasm \
  && wget -q -O public/mediapipe/pose_landmarker_lite.task \
