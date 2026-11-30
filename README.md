@@ -77,7 +77,8 @@ Beim Anlegen eines Rades (oder über „Standardkomponenten ergänzen“) entste
 | Kassette | wechseln | 9.000 km | 1,5 |
 | Kettenblätter | wechseln | 20.000 km | 1,5 |
 | Reifen vorn / hinten | wechseln | 6.000 / 4.000 km | – |
-| Bremsbeläge | prüfen / wechseln | 500 / 1.500 km | 2,0 |
+| Bremsbeläge vorn | prüfen / wechseln | 500 / 1.200 km | 2,0 |
+| Bremsbeläge hinten | prüfen / wechseln | 500 / 1.800 km | 2,0 |
 | Bremsscheibe vorn / hinten | wechseln | 6.000 / 9.000 km | 1,5 |
 | Bremsflüssigkeit | wechseln | 12 Monate | – |
 | Züge | erneuern | 5.000 km oder 12 Monate | 1,3 |
@@ -85,7 +86,11 @@ Beim Anlegen eines Rades (oder über „Standardkomponenten ergänzen“) entste
 | Dichtmilch (Tubeless) | auffüllen / erneuern | 4 / 15 Monate | – |
 | Steuersatz, Tretlager, Naben | warten | 5.000 km oder 12 Monate | 1,5 |
 
-**Wie Nässe zählt:** Ein Kilometer bei Nässe zählt wie *Nässefaktor* Kilometer. Eine Fahrt gilt für die Zeit als nass, in der es regnete oder die Straße noch feucht war (mindestens 0,1 mm in der Stunde oder 0,5 mm in den zwei Stunden davor). Der Anteil nasser Fahrzeit wird auf die Strecke der Fahrt umgelegt.
+**Wie Nässe zählt:** Ein Kilometer bei Nässe zählt wie *Nässefaktor* Kilometer. Eine Fahrt gilt für die Zeit als nass, in der es regnete oder die Straße noch feucht war (mindestens 0,1 mm in der Stunde oder 0,5 mm in den zwei Stunden davor). Der Anteil nasser Fahrzeit wird auf die Strecke der Fahrt umgelegt. Regen und feuchte Luft schließen einander aus, eine Stunde zählt also nur einmal. Ohne Fahrzeit an der Fahrt (manche manuellen Einträge) lässt sich der Anteil nicht bilden, die Fahrt zählt dann als trocken.
+
+**Welche Nässe auf welches Teil wirkt:** Nässe während der Fahrt wirkt auf jede Regel mit Nässefaktor. Dass das nasse Rad im Freien steht oder nass geputzt wird, altert dagegen nur Teile, die dabei wirklich leiden: Kette, Kassette, Kettenblätter, Schaltröllchen, Züge, Naben, Innenlager und Steuersatz (`SOAK_CATEGORIES` in `catalog.py`). Bremsbeläge und -scheiben nutzen sich beim Bremsen ab, nicht beim Herumstehen, deshalb zählen dort nur die gefahrenen nassen Kilometer. Das Info-Fenster an der Regel sagt es dazu.
+
+**Restreichweite:** Unter jeder Regel steht, wie weit das Teil noch reicht. Weil der Verbrauch vom Wetter abhängt, steht dort eine Spanne: die Schätzung rechnet mit dem Nässeanteil der bisherigen Strecke, dazu kommt der beste Fall (alles trocken, jeder Kilometer zählt einfach) und der schlechteste (durchweg Nässe, jeder Kilometer zählt mit dem vollen Nässefaktor). Überzogene Regeln zeigen stattdessen, um wie viele Kilometer.
 
 **Sichtprüfung:** Neben dem Tausch- oder Wartungsintervall hat jede Regel, die ein Teil tauscht oder Lager wartet, ein eigenes Prüfintervall (Kette 1.000 km, Kassette 3.000 km, Kettenblätter 5.000 km, Züge und Hüllen 6 Monate, Lenkerband 3 Monate, Steuersatz, Innenlager und Naben 6 Monate). Ein roter Strich im Balken zeigt die nächste Prüfung. Die Werte sind Richtwerte aus den Wartungsplänen von Elevation Outdoors und Mike's Bikes (Meilen umgerechnet) und lassen sich pro Regel ändern oder ausschalten. Sie gelten ohne Migration auch für bestehende Regeln, solange kein eigener Wert gesetzt ist.
 
@@ -108,6 +113,12 @@ Die Quellen nennen für Heißwachs 300 bis 600 km (BikeRadar, SILCA, CyclingCera
 **Reifen:** Auf der Seite eines Rades legst du jeden Reifensatz (Mäntel) an und wählst, welcher montiert ist. Die Fahrten des Rades zählen ab dem Montagetag automatisch auf den montierten Satz, bis du einen anderen montierst. So siehst du die Kilometer je Satz, auch wenn du Sätze wechselst und später wieder aufziehst. Zeiträume lassen sich nachtragen, ändern und löschen. Breite und Tubeless-Angabe des montierten Satzes übernimmt das Rad für den Ratgeber. Optional trägst du eine erwartete Lebensdauer ein, dann zeigt eine Anzeige den Verbrauch.
 
 **Daten wieder entfernen:** Einbaudaten lassen sich ändern oder entfernen, Wartungseinträge einzeln löschen (im Wartungsverlauf der Komponente), ausgemusterte Teile wieder einbauen.
+
+### Bremsbeläge vorn und hinten
+
+Beläge sind zwei getrennte Komponenten (`pads_front`, `pads_rear`), weil vorn deutlich mehr Bremskraft anliegt und die Beläge dort schneller verschleißen. Jede Seite hat ihre eigene Prüf- und Wechselregel und ihren eigenen Zähler.
+
+Bestehende Räder mit der alten Sammelkomponente „Bremsbeläge“ werden beim Update einmalig aufgeteilt (`migrate_split_pads`, Merker `migration_pads_split_v1`): Die vorhandene Komponente wird zur vorderen, damit Wartungseinträge, Prüfergebnisse und Einbaudatum erhalten bleiben; die hintere kommt neu dazu und bekommt dieselbe Vorgeschichte kopiert, weil bisher beides zusammen eingetragen wurde. Stand die Wechselregel noch auf dem alten Standard von 1.500 km, bekommt vorn 1.200 km. Eigene Regeln bleiben unverändert bei der vorderen Komponente. Wer die hinteren nicht will, löscht sie: Die Migration läuft nur einmal.
 
 ### Prüfergebnis bei Bremsbelägen
 
@@ -197,6 +208,48 @@ Der mitgelieferte Katalog (`backend/app/data/tires.csv`) ist bewusst klein: Er e
 ## Nebel und feuchte Luft
 
 Eine Stunde ohne Regen gilt als *feucht*, wenn die Luftfeuchte mindestens 90 % beträgt, die Temperatur höchstens 1,5 Grad über dem Taupunkt liegt oder der Wettercode Nebel meldet (Open-Meteo). Die Fahrzeit in solchen Stunden steht als `damp_minutes` an der Fahrt. Beim Verschleiß zählt sie mit 35 % einer Regenfahrt, bei der Wachsregel mit 60 %, und nur bei Regeln mit Nässefaktor. Die Werte stehen in `services.py` (`DAMP_WEIGHT`, `DAMP_WEIGHT_WAX`). Nutzer können es unter *Einstellungen → Nebel und feuchte Luft* abschalten. Bei älteren Fahrten holt der Wetterlauf die Feuchte nach.
+
+## Bikefitting und Kameraanalyse
+
+Am Rad trägst du die Werte aus dem Maßblatt deines Fitters ein (Ausgangs- und optimierte Position). Der Bereich ist einklappbar und zeigt zwei Darstellungen:
+
+* **Seitenansicht:** maßstäbliche technische Zeichnung (1 Einheit = 1 cm, Ursprung ist das Tretlager) mit Maßlinien für Sattelhöhe, Sattelversatz, Sattelspitze bis Auflage und Überhöhung. Ausgangsposition gestrichelt, optimierte Position farbig.
+* **3D-Modell:** drehbares Drahtmodell (Ziehen oder Pfeiltasten, Ansichten Schräg/Seite/Vorn/Oben), zeigt zusätzlich Lenkerbreite und Sattelstellung.
+
+Die Geometrie liegt in `frontend/src/components/fitGeometry.js`: Stack und Reach kommen aus einer Tabelle üblicher Rennradmaße nach Rahmengröße, Gabel und Hinterbau werden daraus gerechnet. Nur Sattel, Lenker und Vorbau folgen den eingetragenen Werten. Projiziert wird von Hand, es gibt keine 3D-Bibliothek.
+
+### Körpermaße
+
+Unter *Einstellungen → Profil* trägst du **Körpergröße** und **Innenbeinlänge** ein (barfuß an der Wand, Buch waagerecht in den Schritt, Boden bis Oberkante). Damit
+
+* zeigt das Fitting jeden Längenwert zusätzlich als Anteil deines Körpers (Sattelhöhe und Sattelversatz an der Innenbeinlänge, Sattel bis Lenker und Überhöhung an der Körpergröße),
+* weist es auf Ausreißer hin, wo es eine verbreitete Faustregel gibt: Sattelhöhe 86,5 bis 89,5 % der Innenbeinlänge (nach Greg LeMond rund 88,3 %), Kurbellänge 20 bis 21,5 %. Für die übrigen Maße gibt es keinen belastbaren Richtwert, der Anteil dient dort nur zum Vergleichen,
+* rechnet die Kameraanalyse ihre Sattelvorschläge mit deiner echten Beinlänge statt mit einer Annahme. Wie stark ein Zentimeter Sattelhöhe den Kniewinkel ändert, hängt an der Beinlänge: `dθ/dd = 2 / (L · cos(θ/2))`, bei 85 cm und 150° rund 5°/cm, bei 95 cm rund 4°/cm (`degPerCm` in `fitPose.js`).
+
+Beim Anlegen eines Fittings kannst du **Werte von einem anderen Rad übernehmen**: Dein Körper ist derselbe, die optimierte Position des einen Rads ist der beste Startpunkt für das nächste.
+
+### Handy als zweite Kamera
+
+Für die Frontansicht braucht es keine zweite USB-Kamera: Am Laptop „Handy als zweite Kamera“ wählen, auf dem Handy *Einstellungen → Handy als zweite Kamera* (`/zweitkamera`) öffnen und auf „Bild senden“ tippen. Beide Geräte müssen am selben Konto angemeldet sein; das Handy findet die offene Kopplung von allein, sonst tippt man den sechsstelligen Code ein (Zeichensatz ohne I, O, 0 und 1).
+
+Technisch ist das WebRTC: Der Server vermittelt über `WS /api/fit/signal/{code}` nur den Verbindungsaufbau und reicht dabei kurze Textnachrichten durch. **Das Videobild läuft direkt von Gerät zu Gerät und erreicht den Server nie.** Angemeldet wird über das WebSocket-Unterprotokoll (`["bearer", <Token>]`), damit das Token nicht in Server-Protokollen landet. Eine Kopplung gilt 15 Minuten, gehört genau einem Konto und liegt nur im Arbeitsspeicher — BikeHelper läuft mit einem Serverprozess, nach einem Neustart koppelt man neu.
+
+Voraussetzungen: HTTPS auf beiden Geräten, **gleiches Netz** (im WLAN finden sich die Geräte über ihre lokalen Adressen) und im Nginx Proxy Manager muss für den Proxy-Host **Websockets Support** eingeschaltet sein. Hängen Laptop und Handy in verschiedenen Netzen, braucht es einen STUN- und meist auch einen TURN-Server; die trägt der Administrator über `FIT_STUN_URL`, `FIT_TURN_URL`, `FIT_TURN_USER` und `FIT_TURN_PASSWORD` ein.
+
+Die **Kameraanalyse** (Beta) misst die Sitzposition aus einem Video. Ablauf: Kamera seitlich stellen, 15 s aufnehmen, Kamera vor das Rad stellen, noch einmal 15 s aufnehmen. Zwei Kameras gleichzeitig braucht es nicht. Danach wird die Aufnahme Bild für Bild ausgewertet (20 Abtastungen je Sekunde) und in einem Abspieler mit Skelett, Winkelbögen und Hilfslinien gezeigt, Bild für Bild durchsteppbar.
+
+Gemessen wird von der Seite: Kniewinkel bei größter Streckung und stärkster Beugung, engster Hüftwinkel, Rücken zur Waagerechten, Ellbogen, Arm zu Oberkörper, Trittfrequenz. Von vorn: Kniespur links und rechts, Beckenschaukeln, Schulterschiefe. Daraus entstehen Handlungsempfehlungen mit konkreter Zahl („Sattel etwa 10 mm höher“), bei eingetragenem Fitting mit Zielwert. Gerechnet wird mit etwa 5° Kniewinkel je cm Sattelhöhe, jeder Vorschlag ist auf 1 cm begrenzt.
+
+Richtwerte (Rennrad, Hände am Bremsgriff): Kniebeugung unten 25 bis 35°, also 145 bis 155° Kniewinkel; Rumpf 30 bis 60° je nach Fahrertyp; Ellbogenbeugung 20 bis 30°, also 145 bis 165°; Hüftwinkel oben rund 77° ± 5. Quelle: [Swart & Holliday, *Cycling Biomechanics Optimization*](https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349). Für die Kniespur in der Frontansicht gibt es keinen belastbaren Richtwert, die 6 % sind eine Faustzahl.
+
+Zwei Dinge, die bei solchen Messungen gern schiefgehen und hier bewusst gelöst sind:
+
+* Die Punkte des Modells sind **je Achse getrennt** auf 0 bis 1 normiert. Ohne Korrektur mit dem Seitenverhältnis sind alle Winkel verzerrt (bei 16:9 rund 9° beim Kniewinkel). `fitPose.js` rechnet x deshalb überall mit `Breite/Höhe` hoch.
+* Der Kniewinkel wird **je Tretumdrehung** als Maximum genommen und über die Umdrehungen gemittelt, nicht am tiefsten Punkt des Fußes abgelesen. Die Umdrehungen kommen aus dem Verlauf der Knöchelhöhe.
+
+`npm test` prüft diese Rechnung mit erzeugten Körperpunkten gegen die bekannte Geometrie (Seitenverhältnisse 16:9, 4:3, 1:1, Trittfrequenz, Reaktion auf eine höhere Sattelposition). Die CI führt das mit aus.
+
+Technik: `getUserMedia` und `MediaRecorder` im Browser, also nur über HTTPS oder localhost. Die Pose-Erkennung (MediaPipe Pose Landmarker) läuft komplett im Browser, Bilder verlassen den Rechner nicht. Zum Server gehen nur Zahlen (`bike_fit_captures`). Videos bleiben auf Wunsch in IndexedDB dieses Browsers, höchstens sechs je Rad, zum Vergleich vorher und nachher nebeneinander. Bibliothek, wasm und Modell legt das Frontend-Dockerfile beim Bauen unter `/mediapipe/` ab (dafür braucht der Build Internet, Modell von `storage.googleapis.com`). Dafür erlauben `security-headers.conf` und `page-headers.conf` `camera=(self)`, `'wasm-unsafe-eval'` und `blob:` für Worker und Medien. Ohne Docker-Build musst du `@mediapipe/tasks-vision` selbst installieren und wasm und Modell nach `frontend/public/mediapipe/` legen.
 
 ## Reifen: Lebensdauer und Sichtprüfung
 

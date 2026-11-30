@@ -3,7 +3,13 @@ FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+# Kameraanalyse: Bewegungserkennung (MediaPipe, steht in package.json) samt Modell kommt beim Bauen ins Frontend und
+# wird von dort ausgeliefert, der Browser lädt also nichts von Fremdservern.
 COPY . .
+RUN mkdir -p public/mediapipe && cp -r node_modules/@mediapipe/tasks-vision/wasm public/mediapipe/wasm \
+ && wget -q -O public/mediapipe/pose_landmarker_lite.task \
+    https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task \
+ || (echo "Hinweis: Modell nicht ladbar, Kameraanalyse bleibt ohne Funktion" && mkdir -p public/mediapipe)
 RUN npm run build
 
 FROM nginx:1.29-alpine

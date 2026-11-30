@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,14 +23,22 @@ USER_AGENT = "BikeHelper (self-hosted)"
 class ProfileIn(BaseModel):
     weight_kg: float | None = Field(default=None, ge=30, le=250)
     max_hr: int | None = Field(default=None, ge=120, le=230)
+    height_cm: float | None = Field(default=None, ge=120, le=230)
+    inseam_cm: float | None = Field(default=None, ge=50, le=120)
+
+    @model_validator(mode="after")
+    def _plausible(self):
+        if self.height_cm and self.inseam_cm and self.inseam_cm >= self.height_cm * 0.75:
+            raise ValueError("Die Innenbeinlänge ist zu groß für diese Körpergröße. Üblich sind 44 bis 50 Prozent.")
+        return self
 
 
 @router.put("/settings/profile")
 def save_profile(data: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    user.weight_kg = data.weight_kg
-    user.max_hr = data.max_hr
+    user.weight_kg, user.max_hr = data.weight_kg, data.max_hr
+    user.height_cm, user.inseam_cm = data.height_cm, data.inseam_cm
     db.commit()
-    return {"weight_kg": user.weight_kg, "max_hr": user.max_hr}
+    return {"weight_kg": user.weight_kg, "max_hr": user.max_hr, "height_cm": user.height_cm, "inseam_cm": user.inseam_cm}
 
 
 @router.get("/advisor/defaults")

@@ -1,5 +1,85 @@
 [
   {
+    "id": "2026-11-28.1",
+    "date": "2026-11-28",
+    "title": "Körpermaße im Profil und das Handy als zweite Kamera",
+    "changes": [
+      "Neu unter Einstellungen → Profil: Körpergröße und Innenbeinlänge. Das Fitting zeigt jeden Längenwert dann zusätzlich als Anteil deines Körpers und weist auf Ausreißer hin, wo es eine verbreitete Faustregel gibt (Sattelhöhe rund 88 % der Innenbeinlänge, Kurbel 20 bis 21,5 %).",
+      "Die Kameraanalyse rechnet ihre Sattelvorschläge jetzt mit deiner echten Beinlänge statt mit einer Annahme. Wie stark ein Zentimeter Sattelhöhe den Kniewinkel ändert, hängt genau davon ab.",
+      "Beim Anlegen eines Fittings lassen sich die Werte eines anderen Rads übernehmen. Dein Körper ist derselbe, die optimierte Position des einen Rads ist der Startpunkt für das nächste.",
+      "Neu: das eigene Handy als zweite Kamera. Am Laptop koppeln, am Handy unter „Handy als zweite Kamera“ auf „Bild senden“ tippen, fertig. Das Handy erscheint am Laptop als zusätzliche Kamera, zum Beispiel für die Frontansicht. Das Bild läuft direkt von Gerät zu Gerät und erreicht den Server nie; er vermittelt nur den Verbindungsaufbau. Beide Geräte müssen am selben Konto angemeldet und im selben Netz sein."
+    ]
+  },
+  {
+    "id": "2026-11-22.2",
+    "date": "2026-11-22",
+    "title": "Nässe zählt nur noch, wo sie wirkt, dazu Restreichweite mit Spanne",
+    "changes": [
+      "Korrektur: Dass das nasse Rad im Freien steht oder nass geputzt wird, zählte bisher auf jedes Teil mit Nässefaktor, also auch auf die Bremsbeläge. Beläge nutzen sich aber beim Bremsen ab, nicht beim Herumstehen. Standzeit und Nass-Putzen wirken jetzt nur noch auf Kette, Kassette, Kettenblätter, Schaltröllchen, Züge und Lager. Prozentwerte an Bremsen und anderen Teilen fallen dadurch.",
+      "Neu unter jeder Regel: Wie weit das Teil noch reicht, als Spanne. Die Schätzung rechnet mit dem Nässeanteil der bisherigen Strecke, daneben stehen der beste Fall (alles trocken) und der schlechteste (durchweg Nässe). Ist eine Regel überzogen, steht dort um wie viele Kilometer.",
+      "Die Kopfzeile einer Regel zeigt jetzt, dass der Prozentwert Nässe enthält: „152 % · 1.821 km gefahren · durch Nässe wie 2.736 km · von 1.800 km“. Vorher standen 152 % neben 1.821 km und einem Intervall von 1.800 km, was wie ein Rechenfehler aussah.",
+      "„Angepasstes Intervall“ steht nur noch da, wo die Prüfung das Intervall wirklich verändert. Lag die Schätzung schon über der Schwelle, bestätigt die Prüfung sie nur."
+    ]
+  },
+  {
+    "id": "2026-11-22.1",
+    "date": "2026-11-22",
+    "title": "Bremsbeläge vorn und hinten getrennt",
+    "changes": [
+      "Bremsbeläge sind jetzt zwei Komponenten statt einer. Vorn liegt mehr Bremskraft an, deshalb steht dort als Richtwert 1.200 km, hinten 1.800 km. Jede Seite zählt für sich und hat ihre eigene Prüf- und Wechselregel.",
+      "Bestehende Räder werden beim Update einmalig aufgeteilt: Die vorhandene Komponente wird zu den vorderen Belägen und behält Wartungsverlauf, Prüfergebnisse und Einbaudatum. Die hinteren kommen neu dazu und übernehmen dieselbe Vorgeschichte, weil bisher beides zusammen eingetragen wurde. Wer sie nicht braucht, löscht sie einfach, sie kommen nicht wieder."
+    ]
+  },
+  {
+    "id": "2026-11-21.5",
+    "date": "2026-11-21",
+    "title": "Kameraanalyse: Aufnahme, Player und Handlungsempfehlungen",
+    "changes": [
+      "Die Kameraanalyse nimmt jetzt auf, statt nur live zu messen. Seite und Front gehen nacheinander: Wer nur eine Kamera hat, nimmt erst die Seite auf, stellt die Kamera um und nimmt dann die Front auf.",
+      "Im Bild sind jetzt Linien zu sehen: Skelett, Winkelbögen mit Zahlen an Knie, Hüfte und Ellbogen, die Waagerechte für den Rückenwinkel und in der Frontansicht die Linie Hüfte–Knöchel mit der Abweichung des Knies.",
+      "Nach der Aufnahme wird sie Bild für Bild ausgewertet. Im Abspieler kannst du Bild für Bild vor und zurück und direkt zu den Stellen mit der größten Kniestreckung springen.",
+      "Aus den Messwerten kommen jetzt Handlungsempfehlungen mit Zahl: zum Beispiel „Sattel etwa 10 mm höher“, bei eingetragenem Fitting mit dem konkreten Zielwert. Vorschläge sind auf einen Zentimeter begrenzt und empfehlen Schritte von 5 mm.",
+      "Videos lassen sich auf Wunsch im Browser behalten (höchstens sechs je Rad) und zwei davon nebeneinander abspielen, mit der Tabelle der Unterschiede. Die Videos verlassen den Rechner nicht, zum Server gehen weiterhin nur die Zahlen.",
+      "Messfehler behoben: Die erkannten Punkte sind je Achse getrennt normiert. Ohne Korrektur mit dem Seitenverhältnis des Bildes waren alle Winkel verzerrt, bei 16:9 um rund 9 Grad. Dazu werden die Werte jetzt über die einzelnen Tretumdrehungen gemittelt statt über den tiefsten Punkt des Fußes."
+    ]
+  },
+  {
+    "id": "2026-11-21.4",
+    "date": "2026-11-21",
+    "title": "Fitting: maßstäbliche Zeichnung und drehbares 3D-Modell",
+    "changes": [
+      "Die Zeichnung im Bikefitting ist jetzt maßstäblich: ein echter Rennradrahmen in der Geometrie deiner Rahmengröße, mit Laufrädern, Gabel, Kurbel, Sattel und Lenkerbügel. Sattelhöhe, Sattelversatz, Sattelspitze bis Auflage und Überhöhung sind als Maßlinien mit Zahlen eingezeichnet, die Ausgangsposition gestrichelt daneben.",
+      "Neu daneben: ein drehbares 3D-Modell. Mit der Maus ziehen oder den Pfeiltasten drehen, dazu die Ansichten Schräg, Seite, Vorn und Oben. Von vorn sieht man auch die Lenkerbreite, von oben die Sattelstellung.",
+      "Der Bereich Bikefitting ist standardmäßig eingeklappt."
+    ]
+  },
+  {
+    "id": "2026-11-21.3",
+    "date": "2026-11-21",
+    "title": "Fitting-Zeichnung, Einklappen und Kameraanalyse",
+    "changes": [
+      "Der Bereich „Bikefitting“ lässt sich jetzt einklappen (der Zustand wird je Rad im Browser gemerkt) und zeigt eine schematische Seitenansicht: Sattel und Lenker in der Ausgangsposition gestrichelt, in der optimierten Position farbig, mit den Maßen 1 bis 4 wie im Maßblatt.",
+      "Neu: Kameraanalyse (Beta). Die Webcam, optional dazu eine zweite Kamera, misst in 15 Sekunden Kniewinkel unten, Rücken-, Ellbogen- und Armwinkel von der Seite sowie Kniespur und Beckenneigung von vorn und vergleicht sie mit typischen Bereichen. Die Erkennung läuft nur im Browser, es werden keine Bilder hochgeladen, gespeichert werden nur die Winkelwerte. Es braucht eine https-Adresse und ein Update des Frontends, weil dabei die Bewegungserkennung eingebaut wird."
+    ]
+  },
+  {
+    "id": "2026-11-21.2",
+    "date": "2026-11-21",
+    "title": "Bikefitting und schwebende Menüleiste",
+    "changes": [
+      "Neu am Rad: der Bereich „Bikefitting“. Du trägst die Werte aus dem Maßblatt deines Fitters ein: Sattel, Pedalsystem, Kurbellänge, Rahmengröße, Sattelhöhe, Sattelversatz, Sattelspitze bis Armauflagen, Überhöhung, Lenkerbreite, Vorbaulänge und -winkel, Sattelneigung und Bremsgriffneigung, jeweils für die Ausgangs- und die optimierte Position. Die Änderung zwischen beiden wird angezeigt, dazu Tipps und Notizen. Mehrere Fittings pro Rad bleiben als Verlauf erhalten.",
+      "Die Menüleiste ist jetzt schwebend: am Rechner als abgesetzte Seitenleiste, auf dem Handy als Kopfzeile und Tabs, die sich vom Rand lösen."
+    ]
+  },
+  {
+    "id": "2026-11-21.1",
+    "date": "2026-11-21",
+    "title": "Neues Glas-Design",
+    "changes": [
+      "BikeHelper hat jetzt das Glas-Design von BodyBase: weich verlaufende, farbige Lichter im Hintergrund, halbdurchsichtige Karten mit feiner Lichtkante, Weichzeichner bei Seitenleiste, Fenstern und Hinweisen. Es gilt für die dunkle und die helle Darstellung. Wer in den Systemeinstellungen weniger Transparenz wählt, bekommt wieder deckende Flächen."
+    ]
+  },
+  {
     "id": "2026-11-14.1",
     "date": "2026-11-14",
     "title": "Besser auf dem Laptop",

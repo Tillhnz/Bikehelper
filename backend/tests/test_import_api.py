@@ -115,7 +115,7 @@ def test_upload_assign_and_strava_zip():
         assert bad.status_code == 422
 
         # Fremde Nutzer sehen weder Fahrten noch Importe
-        t2 = c.post("/api/auth/register", json={"email": "other@example.com", "password": "geheim1234"}).json()["access_token"]
+        t2 = c.post("/api/auth/register", json={"email": "import-fremd@example.com", "password": "geheim1234"}).json()["access_token"]
         h2 = {"Authorization": f"Bearer {t2}"}
         assert c.get("/api/activities", headers=h2).json()["total"] == 0
         assert c.get(f"/api/imports/{r.json()['job_id']}", headers=h2).status_code == 404

@@ -11,7 +11,8 @@ from app import habits, suggest  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Activity, Bike, User, WashEvent  # noqa: E402
+from app.models import Activity, Bike, Component, User, WashEvent  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from app.services import wear_between  # noqa: E402
 from app.weather.core import Hour  # noqa: E402
 
@@ -233,6 +234,9 @@ def test_rules_explain_their_wear_breakdown():
         uid = c.get("/api/me", headers=h).json()["id"]
         bike = c.post("/api/bikes", headers=h, json={"name": "Zerlegt", "type": "road"}).json()
         with SessionLocal() as db:
+            # Ohne Einbaudatum zählt die App keine Kilometer: Teile vor der Fahrt eingebaut
+            for comp in db.scalars(select(Component).where(Component.bike_id == bike["id"])):
+                comp.installed_at = date(2026, 5, 1)
             r = _ride(uid, bike["id"], datetime(2026, 5, 4, 8), HOME, WORK, km=100.0)
             r.moving_time_s, r.wet_minutes = 3600, 30.0  # halbe Fahrt im Regen
             db.add(r)
@@ -245,3 +249,48 @@ def test_rules_explain_their_wear_breakdown():
         b = rules[0]["breakdown"]
         assert b["km"] >= 100 and b["ride_wet"] > 0 and b["wash"] > 0 and b["interval_km"]
         assert b["driver"] in ("km", "time", "assessment", "measure")
+
+
+def test_bike_fitting_is_stored_per_bike_and_validated():
+    with TestClient(app) as c:
+        h = _register(c, "fitting@example.com")
+        bike = c.post("/api/bikes", headers=h, json={"name": "Orca", "type": "road"}).json()
+        body = {
+            "fitted_on": "2026-11-21", "fitter": "Dobat-Cycling", "saddle_model": "Fizik Antares", "pedal_system": "Look Keo",
+            "crank_mm": 172.5, "frame_size": "57",
+            "initial": {"saddle_height": 80.3, "saddle_setback": -8.5, "saddle_to_bar": 70.0, "drop": 8.0, "bar_width": 420,
+                        "stem_length": 90, "stem_angle": 6, "saddle_tilt": 1.2, "lever_tilt": "STI stark innen"},
+            "optimized": {"saddle_height": 79.2, "saddle_setback": -7.3, "saddle_to_bar": 68.5, "drop": 5.0, "saddle_tilt": 2.8,
+                          "lever_tilt": "STI neutral innen", "bar_width": ""},
+            "notes": "Lenker mit 360 bis 380 mm Breite",
+        }
+        r = c.post(f"/api/bikes/{bike['id']}/fittings", headers=h, json=body)
+        assert r.status_code == 201
+        fit = r.json()
+        assert fit["optimized"]["saddle_height"] == 79.2 and "bar_width" not in fit["optimized"] and fit["initial"]["lever_tilt"] == "STI stark innen"
+        assert c.post(f"/api/bikes/{bike['id']}/fittings", headers=h, json={**body, "initial": {"saddle_height": 800}}).status_code == 422
+        assert c.post(f"/api/bikes/{bike['id']}/fittings", headers=h, json={**body, "initial": {"unbekannt": 1}}).status_code == 422
+        assert c.put(f"/api/fittings/{fit['id']}", headers=h, json={**body, "fitter": "Anderer"}).json()["fitter"] == "Anderer"
+        assert len(c.get(f"/api/bikes/{bike['id']}/fittings", headers=h).json()) == 1
+        other = _register(c, "fremd@example.com")
+        assert c.delete(f"/api/fittings/{fit['id']}", headers=other).status_code == 404
+        assert c.delete(f"/api/fittings/{fit['id']}", headers=h).status_code == 204
+
+
+def test_fit_capture_validation_and_ownership():
+    with TestClient(app) as c:
+        h = _register(c, "capture@example.com")
+        bike = c.post("/api/bikes", headers=h, json={"name": "Orca", "type": "road"}).json()
+        url = f"/api/bikes/{bike['id']}/fit-captures"
+        r = c.post(url, headers=h, json={"metrics": {"side": {"knee_bdc": 147.3, "back": 41, "cadence": 86, "hip_min": 74.5, "frames": 300},
+                                                      "front": {"knee_dev_l": -3.2, "pelvis_range": 4.1, "frames": 280}}})
+        assert r.status_code == 201 and r.json()["metrics"]["side"]["knee_bdc"] == 147.3
+        assert r.json()["metrics"]["front"]["knee_dev_l"] == -3.2
+        assert c.post(url, headers=h, json={"metrics": {"side": {"knee_bdc": 5}}}).status_code == 422
+        assert c.post(url, headers=h, json={"metrics": {"side": {"unbekannt": 5}}}).status_code == 422
+        assert c.post(url, headers=h, json={"metrics": {}}).status_code == 422
+        assert len(c.get(url, headers=h).json()) == 1
+        other = _register(c, "capture2@example.com")
+        assert c.get(url, headers=other).status_code == 404
+        assert c.delete(f"/api/fit-captures/{r.json()['id']}", headers=other).status_code == 404
+        assert c.delete(f"/api/fit-captures/{r.json()['id']}", headers=h).status_code == 204

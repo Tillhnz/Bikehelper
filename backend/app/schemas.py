@@ -55,6 +55,8 @@ class UserOut(BaseModel):
     strava_connected: bool
     weight_kg: float | None = None
     max_hr: int | None = None
+    height_cm: float | None = None  # Körpergröße in cm, für das Bikefitting
+    inseam_cm: float | None = None  # Innenbeinlänge (Schritthöhe) in cm
     is_admin: bool = False
     role: str = "user"
     mechanic_enabled: bool = False
@@ -168,6 +170,7 @@ class RuleOut(RuleIn):
     is_inspection: bool = False  # Prüfregel: beim Eintragen wird ein Ergebnis gewählt
     assessment: dict | None = None  # Prüfergebnis, das Intervall dieser Regel beeinflusst (Prüf- und Wechselregel)
     breakdown: dict | None = None  # Zusammensetzung des Fortschritts (Anzeige)
+    left: dict | None = None  # Restreichweite: km (wie bisher), km_dry (alles trocken), km_wet (durchweg nass), months
     km_since: float
     wet_km: float
     stand_wet_km: float = 0  # davon Nässe durch Stehen im Freien (Arbeitsplatz)

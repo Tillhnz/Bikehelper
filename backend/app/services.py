@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import wear as wear_model
-from .catalog import CATALOG, CHAIN_WEAR_LABEL, CHECK_DEFAULTS, INSPECTIONS, WEAR_TO_INSPECTION, LEGACY_CATEGORIES, LUBE_LABELS, WAX_LUBE_LABEL, categories_for, chain_rules, wax_interval_km
+from .catalog import CATALOG, CHAIN_WEAR_LABEL, CHECK_DEFAULTS, INSPECTIONS, WEAR_TO_INSPECTION, LEGACY_CATEGORIES, LUBE_LABELS, SOAK_CATEGORIES, WAX_LUBE_LABEL, categories_for, chain_rules, wax_interval_km
 from .timeutil import local_to_utc
 from .models import Activity, AppSetting, User, Bike, Component, MaintenanceLog, MaintenanceRule, TireMount, TireSet, WashEvent
 
@@ -56,12 +56,18 @@ def damp_enabled(db: Session, bike_id: int | None) -> bool:
     return off is not False
 
 
+def soaks(comp: Component) -> bool:
+    """Altert dieses Teil auch, wenn das nasse Rad nur herumsteht oder nass geputzt wird?"""
+    return comp.category in SOAK_CATEGORIES
+
+
 def wear_parts(
-    db: Session, bike_id: int | None, start: date | None, end: date | None, damp_weight: float = DAMP_WEIGHT
+    db: Session, bike_id: int | None, start: date | None, end: date | None, damp_weight: float = DAMP_WEIGHT,
+    soak: bool = True,
 ) -> dict[str, float]:
     """Belastung im Zeitraum, aufgeteilt nach Ursache. Alles außer km sind „nasse Kilometer“ (zählen nicht als gefahrene km):
     ride_wet = Fahrstrecke bei Regen oder nasser Straße, damp = Nebel/feuchte Luft (mit damp_weight), stand = Standzeit im Freien,
-    wash = Nass-Putzen."""
+    wash = Nass-Putzen. Mit soak=False bleiben Standzeit und Putzen außen vor, für Teile, die nur beim Fahren verschleißen."""
     parts = {"km": 0.0, "ride_wet": 0.0, "damp": 0.0, "stand": 0.0, "wash": 0.0}
     if bike_id is None:
         return parts
@@ -75,20 +81,22 @@ def wear_parts(
         dist = dist or 0.0
         parts["km"] += dist
         parts["ride_wet"] += dist * wet_fraction(moving, wet_min)
-        parts["stand"] += stand or 0.0
+        parts["stand"] += (stand or 0.0) if soak else 0.0
         if damp_on:
             parts["damp"] += dist * wet_fraction(moving, damp_min) * damp_weight
-    w = select(func.coalesce(func.sum(WashEvent.wet_km), 0.0)).where(WashEvent.bike_id == bike_id)
-    if start:
-        w = w.where(WashEvent.at >= _since(start))
-    if end:
-        w = w.where(WashEvent.at < _until(end))
-    parts["wash"] = float(db.scalar(w) or 0.0)
+    if soak:
+        w = select(func.coalesce(func.sum(WashEvent.wet_km), 0.0)).where(WashEvent.bike_id == bike_id)
+        if start:
+            w = w.where(WashEvent.at >= _since(start))
+        if end:
+            w = w.where(WashEvent.at < _until(end))
+        parts["wash"] = float(db.scalar(w) or 0.0)
     return parts
 
 
 def wear_between(
-    db: Session, bike_id: int | None, start: date | None, end: date | None, wet_factor: float | None, damp_weight: float = DAMP_WEIGHT
+    db: Session, bike_id: int | None, start: date | None, end: date | None, wet_factor: float | None,
+    damp_weight: float = DAMP_WEIGHT, soak: bool = True,
 ) -> tuple[float, float, float]:
     """Gibt (km, nasse km, wirksame km) im Zeitraum zurück.
 
@@ -96,7 +104,7 @@ def wear_between(
     Nasse km sind Fahrstrecke bei Regen oder nasser Straße, Nebel und feuchte Luft (mit damp_weight), Standzeit im Freien und
     Nass-Putzen. Sie zählen nicht als gefahrene km.
     """
-    p = wear_parts(db, bike_id, start, end, damp_weight)
+    p = wear_parts(db, bike_id, start, end, damp_weight, soak)
     wet = p["ride_wet"] + p["damp"] + p["stand"] + p["wash"]
     factor = wet_factor if wet_factor and wet_factor > 1 else 1.0
     return p["km"], wet, p["km"] + wet * (factor - 1)
@@ -292,7 +300,8 @@ def rule_state(db: Session, comp: Component, rule: MaintenanceRule, today: date 
             "variant": variant, "measure": None, "assessment": None, "check": None,
         }
 
-    parts = wear_parts(db, comp.bike_id, since, comp.retired_at, damp_weight_for(rule))
+    soak = soaks(comp)
+    parts = wear_parts(db, comp.bike_id, since, comp.retired_at, damp_weight_for(rule), soak)
     wet_f = rule.wet_factor if rule.wet_factor and rule.wet_factor > 1 else 1.0
     km = parts["km"]
     wet_km = parts["ride_wet"] + parts["damp"] + parts["stand"] + parts["wash"]
@@ -313,7 +322,7 @@ def rule_state(db: Session, comp: Component, rule: MaintenanceRule, today: date 
     ) else None
     if latest is not None:
         # Gemessener Verschleiß ersetzt die Kilometerschätzung
-        eff_at = wear_between(db, comp.bike_id, since, latest.measured_at, rule.wet_factor, damp_weight_for(rule))[2]
+        eff_at = wear_between(db, comp.bike_id, since, latest.measured_at, rule.wet_factor, damp_weight_for(rule), soak)[2]
         if last is None:
             eff_at += comp.start_km
         proj = wear_model.project(latest.wear_pct, eff_at, effective, comp.wear_limit_pct, interval_km)
@@ -332,19 +341,23 @@ def rule_state(db: Session, comp: Component, rule: MaintenanceRule, today: date 
         if insp is not None:
             # Prüfung (gut / beobachten / wechseln) ersetzt die reine Kilometerschätzung ab dem Prüfzeitpunkt
             i_since = local_to_utc(last, entry.performed_time) if entry and entry.performed_time else base
-            eff_at = wear_between(db, comp.bike_id, i_since, insp.performed_at, rule.wet_factor, damp_weight_for(rule))[2]
+            eff_at = wear_between(db, comp.bike_id, i_since, insp.performed_at, rule.wet_factor, damp_weight_for(rule), soak)[2]
             if last is None:
                 eff_at += comp.start_km
             calc = eff_at / interval_km
             at = {"good": min(calc, GOOD_MAX_RATIO), "watch": max(calc, WATCH_MIN_RATIO)}.get(insp.result, max(calc, 1.0))
             ratio = at + max(0.0, effective - eff_at) / interval_km
             factor = effective / km if km > 0 else 1.0
+            adjusted = eff_at + (1 - at) * interval_km
             assessment = {
                 "result": insp.result, "date": insp.performed_at.isoformat(),
-                "interval_km": round(eff_at + (1 - at) * interval_km),
+                "interval_km": round(adjusted),
+                # Liegt der geschätzte Verschleiß schon über der Schwelle, bestätigt die Prüfung nur die Rechnung:
+                # das Intervall bleibt dann unverändert, und das soll die Anzeige auch so sagen.
+                "changed": abs(adjusted - interval_km) > 0.02 * interval_km,
                 "km_left": round(max(0.0, 1 - ratio) * interval_km / factor),
             }
-            interval_km = eff_at + (1 - at) * interval_km
+            interval_km = adjusted
         ratios.append(ratio)
         sources.append("assessment" if insp is not None else "km")
     if interval_months:
@@ -355,6 +368,31 @@ def rule_state(db: Session, comp: Component, rule: MaintenanceRule, today: date 
         progress = max(progress, 1.0)
     if assessment and assessment.get("visual") and assessment["result"] == "watch" and interval_km:
         assessment["km_left"] = round(max(0.0, interval_km - effective) / (effective / km if km > 0 else 1.0))
+
+    # Wie weit reicht das Teil noch? Die Spanne hängt davon ab, wie nass es weitergeht:
+    # trocken zählt jeder Kilometer einfach, bei durchgehender Nässe mit dem vollen Nässefaktor.
+    # Dazwischen liegt die Schätzung mit dem Mischungsverhältnis der bisherigen Strecke.
+    left = None
+    km_ratio = next((r for r, s in zip(ratios, sources) if s != "time"), None)
+    rest = None
+    if latest is not None and proj.km_left is not None:
+        rest = proj.km_left                                     # wirksame km bis zum Grenzwert der Kettenmessung
+    elif km_ratio is not None and interval_km:
+        # interval_km ist hier das wirksame Intervall (nach Prüfung oder Sichtprüfung); negativ heißt überzogen
+        rest = interval_km - effective
+    if rest is not None or interval_months:
+        mix = min(max(effective / km, 1.0), wet_f) if km > 0 else 1.0
+        left = {
+            "km": round(rest / mix) if rest is not None else None,          # so nass wie bisher
+            "km_dry": round(rest) if rest is not None else None,            # alles trocken
+            "km_wet": round(rest / wet_f) if rest is not None else None,    # durchgehend bei Nässe
+            "months": round(max(0.0, interval_months - months_since), 1) if interval_months else None,
+            "mix": round(mix, 2),
+        }
+        if visual_replace:  # "austauschen" bei der Sichtprüfung: fällig, egal was die Kilometer sagen
+            for k in ("km", "km_dry", "km_wet"):
+                if left[k] is not None:
+                    left[k] = min(0, left[k])
 
     if comp.retired_at:
         state = "ok"
@@ -372,6 +410,7 @@ def rule_state(db: Session, comp: Component, rule: MaintenanceRule, today: date 
         "wet_factor": wet_f,
         "km": round(km - (comp.start_km if last is None else 0.0), 1),
         "start_km": round(comp.start_km, 1) if last is None and comp.start_km else 0,
+        "soak": soak,
         "ride_wet": round(parts["ride_wet"] * extra, 1),
         "damp": round(parts["damp"] * extra, 1),
         "stand": round(parts["stand"] * extra, 1),
@@ -381,6 +420,7 @@ def rule_state(db: Session, comp: Component, rule: MaintenanceRule, today: date 
     }
     return {
         "breakdown": breakdown,
+        "left": left,
         "km_since": round(km, 1),
         "wet_km": round(wet_km, 1),
         "stand_wet_km": round(stand_km, 1),
@@ -499,7 +539,7 @@ def migrate_add_rotors(db: Session) -> int:
         if bike.type not in ("road", "gravel", "mtb") or bike.retired:
             continue
         active = [c for c in bike.components if not c.retired_at]
-        if not any(c.category == "brake_pads" for c in active):
+        if not any(c.category in ("brake_pads", "pads_front", "pads_rear") for c in active):
             continue
         if any(c.category in ("rotor_front", "rotor_rear") for c in bike.components):
             continue
@@ -507,6 +547,71 @@ def migrate_add_rotors(db: Session) -> int:
     db.add(AppSetting(key=ROTOR_MIGRATION_KEY, value="done"))
     db.commit()
     return added
+
+
+PADS_MIGRATION_KEY = "migration_pads_split_v1"
+
+# So heißen die Regeln der alten Sammelkomponente vorn und hinten
+PADS_RULES = {
+    "Belagstärke prüfen": ("Belagstärke prüfen vorn", "Belagstärke prüfen hinten"),
+    "Bremsbeläge wechseln": ("Bremsbeläge vorn wechseln", "Bremsbeläge hinten wechseln"),
+}
+OLD_PADS_INTERVAL = 1500.0  # Standard der alten Sammelregel
+
+
+def migrate_split_pads(db: Session) -> int:
+    """Einmalig: Aus der Komponente "Bremsbeläge" werden zwei, vorn und hinten.
+
+    Vorn und hinten nutzen sich unterschiedlich schnell ab. Die vorhandene Komponente wird zur vorderen,
+    damit Wartungseinträge, Prüfergebnisse und Einbaudatum erhalten bleiben. Die hintere kommt neu dazu und
+    bekommt dieselbe Vorgeschichte kopiert, weil bisher beide zusammen eingetragen wurden. Läuft nur einmal
+    (Merker in app_settings), gelöschte Komponenten kommen also nicht zurück.
+    """
+    if db.get(AppSetting, PADS_MIGRATION_KEY) is not None:
+        return 0
+    split = 0
+    comps = db.scalars(select(Component).where(Component.category == "brake_pads", Component.retired_at.is_(None))).all()
+    for comp in comps:
+        bike = comp.bike
+        if bike is None or any(c.category in ("pads_front", "pads_rear") for c in bike.components):
+            continue
+        comp.category = "pads_front"
+        if comp.name == "Bremsbeläge":
+            comp.name = "Bremsbeläge vorn"
+        for r in comp.rules:
+            names = PADS_RULES.get(r.label)
+            if not names:
+                continue  # eigene Regel: Name bleibt, sie gilt jetzt für vorn
+            r.label = names[0]
+            if r.label == "Bremsbeläge vorn wechseln" and r.interval_km == OLD_PADS_INTERVAL:
+                r.interval_km = CATALOG["pads_front"].rules[1].interval_km  # Standard war unverändert
+        db.flush()
+        rear = create_default_components(db, comp.user_id, bike, ["pads_rear"])
+        if not rear:
+            continue
+        rear = rear[0]
+        rear.start_km, rear.installed_at, rear.brand = comp.start_km, comp.installed_at, comp.brand
+        db.flush()
+        back = {names[0]: names[1] for names in PADS_RULES.values()}
+        rear_rules = {r.label: r for r in rear.rules}
+        front_rules = {r.id: r for r in comp.rules}
+        for log in comp.logs:
+            rule_id = None
+            if log.rule_id is not None:
+                src = front_rules.get(log.rule_id)
+                tgt = rear_rules.get(back.get(src.label, "")) if src else None
+                if tgt is None:
+                    continue  # eigene Regel ohne Gegenstück hinten
+                rule_id = tgt.id
+            db.add(MaintenanceLog(
+                component_id=rear.id, rule_id=rule_id, performed_at=log.performed_at, performed_time=log.performed_time,
+                note=((log.note + " · ") if log.note else "") + "aus der gemeinsamen Bremsbelag-Historie übernommen",
+                result=log.result, performed_by=log.performed_by,
+            ))
+        split += 1
+    db.add(AppSetting(key=PADS_MIGRATION_KEY, value="done"))
+    db.commit()
+    return split
 
 
 # ---------- Reifensätze ----------

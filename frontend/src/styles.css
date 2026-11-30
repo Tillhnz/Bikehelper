@@ -1484,3 +1484,251 @@ a.update-hint:hover{background:var(--celeste);color:var(--celeste-ink)}
 
 /* Fenster passen auch auf niedrige Bildschirme */
 .modal { max-height: calc(100vh - 2rem); overflow-y: auto; }
+
+/* =====================================================================
+   Glas-Design (wie BodyBase)
+   Weich verlaufende, farbige Lichter hinter der Seite; Flächen sind halbdurchsichtiges Glas mit feiner Lichtkante oben.
+   Karten bewusst ohne backdrop-filter (auf dem Handy teuer, und fixierte Fenster würden in Karten eingesperrt);
+   Weichzeichner nur bei Leisten, Fenstern und Hinweisen, die über anderem Inhalt liegen.
+   ===================================================================== */
+
+:root {
+  --ink: #080d15;
+  --ink-2: rgba(255, 255, 255, 0.045);
+  --panel: rgba(22, 34, 47, 0.58);
+  --panel-2: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.09);
+  --glass-strong: rgba(15, 24, 35, 0.8);
+  --glass-hi: rgba(255, 255, 255, 0.10);
+  --glass-shadow: 0 24px 60px -34px rgba(0, 0, 0, 0.9), 0 2px 10px -6px rgba(0, 0, 0, 0.5);
+  --r-panel: 20px;
+  --r-ctl: 10px;
+  --aura-1: rgba(111, 211, 195, 0.30);
+  --aura-2: rgba(90, 169, 255, 0.30);
+  --aura-3: rgba(167, 139, 250, 0.26);
+  --aura-4: rgba(242, 184, 75, 0.18);
+}
+:root[data-theme="light"] {
+  --ink: #eaf0f4; --ink-2: rgba(255, 255, 255, 0.55); --panel: rgba(255, 255, 255, 0.64); --panel-2: rgba(255, 255, 255, 0.55);
+  --line: rgba(20, 40, 70, 0.11);
+  --glass-strong: rgba(255, 255, 255, 0.86); --glass-hi: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 24px 50px -32px rgba(30, 60, 90, 0.4), 0 2px 8px -6px rgba(30, 60, 90, 0.22);
+  --aura-1: rgba(60, 190, 170, 0.30); --aura-2: rgba(90, 160, 255, 0.28); --aura-3: rgba(190, 150, 255, 0.28); --aura-4: rgba(255, 200, 120, 0.30);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --ink: #eaf0f4; --ink-2: rgba(255, 255, 255, 0.55); --panel: rgba(255, 255, 255, 0.64); --panel-2: rgba(255, 255, 255, 0.55);
+    --line: rgba(20, 40, 70, 0.11);
+    --glass-strong: rgba(255, 255, 255, 0.86); --glass-hi: rgba(255, 255, 255, 0.95);
+    --glass-shadow: 0 24px 50px -32px rgba(30, 60, 90, 0.4), 0 2px 8px -6px rgba(30, 60, 90, 0.22);
+    --aura-1: rgba(60, 190, 170, 0.30); --aura-2: rgba(90, 160, 255, 0.28); --aura-3: rgba(190, 150, 255, 0.28); --aura-4: rgba(255, 200, 120, 0.30);
+  }
+}
+
+/* Lichter hinter allem (fest, auch auf iOS, daher eigene Ebene statt background-attachment) */
+body { background: var(--ink); }
+body::before {
+  content: ""; position: fixed; inset: -10vmax; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42vmax 34vmax at 10% 6%, var(--aura-1), transparent 70%),
+    radial-gradient(38vmax 32vmax at 92% 14%, var(--aura-2), transparent 70%),
+    radial-gradient(46vmax 36vmax at 70% 96%, var(--aura-3), transparent 70%),
+    radial-gradient(34vmax 30vmax at 4% 78%, var(--aura-4), transparent 70%);
+  filter: saturate(115%);
+  animation: aura 40s ease-in-out infinite alternate;
+}
+@keyframes aura { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-2vmax, 1.5vmax, 0) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+
+/* Glasflächen */
+.panel, .kpi, .bike-card, .component, .tire-set, .table-wrap, .home-bike, .time-bar, .record-card, .upload-banner,
+.wet-notice, .notice, .notice-card, .import-fold, .pressure-box, .login-art {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--glass-hi) 55%, transparent) 0%, transparent 38%), var(--panel);
+  border-color: var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+}
+.catalog-results, .wear-pop { background: var(--glass-strong); }
+.wear-pop { backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); }
+
+/* Leisten und Fenster mit Weichzeichner */
+@media (min-width: 801px) {
+  .sidebar { background: var(--panel); border-right: 1px solid var(--line); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: inset -1px 0 0 var(--glass-hi); }
+}
+@media (max-width: 800px) {
+  .sidebar { background: color-mix(in srgb, var(--glass-strong) 70%, transparent); border-bottom: 1px solid var(--line); }
+  .sidebar nav { background: var(--glass-strong); backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%);
+    border-top: 1px solid var(--line); box-shadow: 0 -12px 40px -24px rgba(0, 0, 0, 0.6), inset 0 1px 0 var(--glass-hi); }
+  :root[data-theme="light"] .sidebar nav { background: var(--glass-strong); }
+}
+.modal-back { background: rgba(4, 8, 14, 0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.modal, .tour-card { background: var(--glass-strong); backdrop-filter: blur(30px) saturate(160%); -webkit-backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 40px 90px -30px rgba(0, 0, 0, 0.7); border-radius: 24px; }
+.toast, .update-toast, .map-badge { background: var(--glass-strong); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); }
+.update-toast { box-shadow: inset 0 1px 0 var(--glass-hi), 0 24px 60px -24px rgba(0, 0, 0, 0.6); }
+/* Mitlaufende Leisten müssen Inhalt dahinter abdecken, daher kräftigeres Glas */
+.select-bar, .pressure-bar { background: var(--glass-strong); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); }
+.compare-table tbody th { background: var(--glass-strong); }
+.advisor-results { scrollbar-color: var(--line) transparent; }
+
+/* Bedienelemente aus Glas */
+.btn { background: var(--panel-2); border-color: var(--line); box-shadow: inset 0 1px 0 var(--glass-hi); }
+.btn:hover { background: color-mix(in srgb, var(--chalk) 10%, transparent); border-color: color-mix(in srgb, var(--chalk) 22%, transparent); }
+:root[data-theme="light"] .btn:hover { background: color-mix(in srgb, var(--chalk) 8%, transparent); }
+.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 26px -12px color-mix(in srgb, var(--celeste) 85%, transparent); border-color: transparent; }
+.btn.primary:hover { background: color-mix(in srgb, var(--celeste) 88%, white); }
+input, select, textarea { background: var(--ink-2); border-color: var(--line); border-radius: var(--r-ctl); }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--celeste) 25%, transparent); }
+.theme-toggle, .pill, .chip, .tag-plus { backdrop-filter: none; }
+.theme-toggle { background: var(--panel-2); box-shadow: inset 0 1px 0 var(--glass-hi); }
+h1 { text-shadow: 0 2px 24px color-mix(in srgb, var(--celeste) 25%, transparent); }
+
+/* Ohne Weichzeichner-Unterstützung oder bei Wunsch nach weniger Transparenz: kräftigere Flächen */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-strong: rgba(15, 24, 35, 0.96); }
+  :root[data-theme="light"] { --glass-strong: rgba(255, 255, 255, 0.98); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --panel: #16222f; --panel-2: #1b2a3a; --ink-2: #121c28; --glass-strong: #101a26; --line: #263749; }
+  :root[data-theme="light"] { --panel: #ffffff; --panel-2: #eef3f6; --ink-2: #e9eef2; --glass-strong: #ffffff; --line: #d2dce4; }
+  body::before { display: none; }
+  .modal, .tour-card, .toast, .update-toast, .sidebar, .sidebar nav, .select-bar, .pressure-bar, .modal-back { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* Schwebende Menüleiste: Seitenleiste und Tabs unten lösen sich vom Rand, mit Glas, Rundung und Schatten */
+@media (min-width: 801px) {
+  .shell { grid-template-columns: 250px 1fr; }
+  .sidebar { top: 0.75rem; height: calc(100vh - 1.5rem); margin: 0.75rem 0 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 26px;
+    box-shadow: inset 0 1px 0 var(--glass-hi), 0 24px 60px -30px rgba(0, 0, 0, 0.8); overflow-y: auto; }
+}
+@media (max-width: 800px) {
+  .sidebar { position: sticky; top: 0.5rem; z-index: 900; margin: 0.5rem 0.6rem 0; border: 1px solid var(--line); border-radius: 20px;
+    background: var(--glass-strong); backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%);
+    box-shadow: inset 0 1px 0 var(--glass-hi), 0 14px 34px -22px rgba(0, 0, 0, 0.7); }
+  .sidebar nav { left: 0.6rem; right: 0.6rem; bottom: calc(0.6rem + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 26px;
+    padding: 0.3rem; box-shadow: inset 0 1px 0 var(--glass-hi), 0 18px 44px -16px rgba(0, 0, 0, 0.75); }
+  .sidebar nav a { border-radius: 20px; }
+  .sidebar nav a.active { background: color-mix(in srgb, var(--celeste) 16%, transparent); }
+  .main { padding-bottom: calc(6.6rem + env(safe-area-inset-bottom)); }
+  .toasts { bottom: calc(6.4rem + env(safe-area-inset-bottom)); }
+}
+
+/* Bikefitting */
+.fit-panel-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+.fit-panel-head h2{margin:0}
+.fit-card{margin-top:.8rem;padding-top:.8rem;border-top:1px solid var(--line)}
+.fit-card-top{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.4rem}
+.fit-card-top .rule-actions{margin-left:auto}
+.fit-table{margin-top:.6rem;display:grid;gap:0}
+.fit-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr);gap:.5rem;align-items:center;padding:.35rem 0;border-top:1px solid var(--line);font-size:.9rem}
+.fit-row-h{border-top:0;color:var(--mute);font-size:.78rem}
+.fit-delta{text-align:right}
+.fit-notes{margin:.7rem 0 0;padding:.6rem .8rem;border-radius:var(--r-ctl);background:var(--panel-2);white-space:pre-wrap}
+.fit-form{display:grid;gap:1rem;margin-top:.8rem}
+.fit-head-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem}
+.fit-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:.5rem .6rem;align-items:center}
+.fit-col-h{color:var(--mute);font-size:.78rem}
+.fit-label{font-size:.9rem}
+@media (max-width:560px){
+  .fit-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);}
+  .fit-row > span:nth-child(4){grid-column:1 / -1;text-align:left}
+  .fit-delta:empty{display:none}
+}
+
+/* Bikefitting: Einklappen, Diagramm, Kameraanalyse */
+.fit-toggle{display:flex;align-items:center;gap:.6rem;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.fit-toggle h2{margin:0}
+.fit-chevron{display:inline-block;transition:transform .2s;font-size:1.4rem;line-height:1;color:var(--mute)}
+.fit-chevron.open{transform:rotate(90deg)}
+.fit-diagram{margin:.8rem 0 0;display:grid;gap:.6rem}
+.fit-diagram svg{display:block;width:100%;height:auto;max-width:760px;margin:0 auto;background:var(--panel-2);border-radius:var(--r-ctl)}
+.fd-ground{fill:none;stroke:var(--line);stroke-width:.4}
+.fd-wheel .fd-tire{fill:none;stroke:var(--chalk);stroke-opacity:.3;stroke-width:1.5}
+.fd-wheel .fd-rim{fill:none;stroke:var(--mute);stroke-opacity:.4;stroke-width:.7}
+.fd-wheel .fd-spoke{fill:none;stroke:var(--mute);stroke-opacity:.22;stroke-width:.3}
+.fd-wheel .fd-hub{fill:var(--mute);fill-opacity:.5}
+.fd-frame path{fill:none;stroke:var(--chalk);stroke-opacity:.55;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fd-frame .fd-head{stroke-width:2.6}
+.fd-frame .fd-fork{stroke-width:1.3}
+.fd-drive circle{fill:none;stroke:var(--mute);stroke-opacity:.5;stroke-width:.6}
+.fd-drive .fd-bb{fill:var(--mute);fill-opacity:.7;stroke:none}
+.fd-drive .fd-crank{fill:none;stroke:var(--mute);stroke-opacity:.8;stroke-width:1.3;stroke-linecap:round}
+.fd-drive .fd-pedal{fill:none;stroke:var(--mute);stroke-opacity:.8;stroke-width:1.6;stroke-linecap:round}
+.fd-chain path{fill:none;stroke:var(--mute);stroke-opacity:.35;stroke-width:.5}
+.fd-axis{fill:none;stroke:var(--line);stroke-width:.3;stroke-dasharray:1.6 1.8}
+.fd-old path{fill:none;stroke:var(--mute);stroke-width:1.2;stroke-dasharray:2.4 1.9;stroke-linecap:round;stroke-linejoin:round}
+.fd-old .fd-saddle{stroke-width:2}
+.fd-old .fd-pt{fill:var(--mute);stroke:none}
+.fd-new path{fill:none;stroke:var(--celeste);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.fd-new .fd-saddle{stroke-width:2.6}
+.fd-new .fd-bar{stroke-width:2}
+.fd-new .fd-pt{fill:var(--celeste);stroke:none}
+.fd-dim path{fill:none;stroke:var(--celeste);stroke-opacity:.75;stroke-width:.4}
+.fd-dim .fd-ext{stroke-opacity:.3;stroke-dasharray:1.2 1.2}
+.fd-dim .fd-badge{fill:var(--panel);stroke:var(--celeste);stroke-width:.5}
+.fd-dim .fd-badge-t{fill:var(--chalk);font-size:4.2px;font-weight:700;stroke:none}
+.fit-diagram svg text{font-family:var(--font-body)}
+.fd-dim .fd-val{fill:var(--mute);font-size:3.9px;stroke:var(--panel-2);stroke-width:1.3;paint-order:stroke fill}
+.fit-key{display:inline-block;width:.9rem;height:0;border-top:3px solid;margin-right:.4rem;vertical-align:middle}
+.fit-key-old{border-color:var(--mute);border-top-style:dashed}
+.fit-key-new{border-color:var(--celeste)}
+.fit-dg-legend{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.25rem;font-size:.88rem}
+.fit-badge-n{display:inline-grid;place-items:center;width:1.3rem;height:1.3rem;margin-right:.5rem;border-radius:50%;border:1.5px solid var(--celeste);font-size:.75rem;font-weight:700}
+.cam-panel{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--line);display:grid;gap:.7rem}
+.cam-panel h3{margin:0;display:flex;align-items:center;gap:.5rem}
+.cam-panel h4{margin:.4rem 0 0}
+.cam-setup{display:flex;align-items:end;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+.cam-setup .seg{display:flex;gap:.35rem}
+.cam-pick{display:grid;gap:.2rem;font-size:.85rem;color:var(--mute)}
+.cam-view{position:relative;border-radius:var(--r-ctl);overflow:hidden;background:#000;aspect-ratio:16/9;max-width:760px}
+.cam-view video,.cam-view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cam-rec,.cam-tag{position:absolute;left:.5rem;top:.5rem;padding:.15rem .5rem;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:.78rem}
+.cam-rec{color:var(--signal)}
+.cam-progress progress{width:100%;max-width:760px;height:.5rem}
+.cam-player{display:grid;gap:.4rem}
+.cam-controls{display:flex;align-items:center;gap:.4rem;max-width:760px}
+.cam-controls input[type=range]{flex:1;min-width:0}
+.cam-time{min-width:3.4rem;text-align:right}
+.cam-row{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1.3fr)}
+.cam-advice{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.cam-tip{display:grid;gap:.15rem;padding:.6rem .8rem;border-radius:var(--r-ctl);background:var(--panel-2);border-left:3px solid var(--line)}
+.cam-tip strong{font-size:.95rem}
+.cam-tip span{font-size:.88rem;color:var(--mute)}
+.cam-act{border-left-color:var(--amber)}
+.cam-ok{border-left-color:var(--celeste)}
+.cam-review{display:grid;gap:.7rem}
+.cam-history summary{cursor:pointer;color:var(--mute);font-size:.9rem}
+.cam-hist-item{margin-top:.8rem;padding-top:.6rem;border-top:1px solid var(--line)}
+.cam-clips{list-style:none;margin:.5rem 0;padding:0;display:grid;gap:.3rem;font-size:.9rem}
+.cam-clips li{display:flex;align-items:center;gap:.6rem}
+.cam-clips label{display:flex;align-items:center;gap:.45rem;flex:1}
+.cam-compare{display:grid;gap:.6rem;margin-top:.6rem}
+.cam-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.6rem}
+.cam-compare-grid .cam-view{max-width:none}
+@media (max-width:640px){.cam-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cam-row > span:nth-child(3){grid-column:1 / -1}}
+.fit-model{margin:.8rem 0 0;display:grid;gap:.5rem}
+.fit-model svg.m3{display:block;width:100%;height:auto;max-width:760px;margin:0 auto;background:var(--panel-2);border-radius:var(--r-ctl);touch-action:none;cursor:grab}
+.fit-model svg.m3:active{cursor:grabbing}
+.fit-model svg.m3:focus-visible{outline:2px solid var(--celeste);outline-offset:2px}
+.fit-model path{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.m3-grid{stroke:var(--line);stroke-opacity:.55}
+.m3-tire{stroke:var(--chalk);stroke-opacity:.32}
+.m3-rim{stroke:var(--mute);stroke-opacity:.45}
+.m3-spoke{stroke:var(--mute);stroke-opacity:.2}
+.m3-frame{stroke:var(--chalk);stroke-opacity:.6}
+.m3-ring,.m3-crank{stroke:var(--mute);stroke-opacity:.7}
+.m3-old{stroke:var(--mute);stroke-dasharray:3 2.4}
+.m3-new{stroke:var(--celeste)}
+.m3-bar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.m3-views{display:flex;gap:.35rem;flex-wrap:wrap}
+.fit-views{margin-top:.8rem;display:grid;gap:.5rem}
+.fit-views .seg{display:flex;gap:.35rem;flex-wrap:wrap}
+.fit-views .fit-diagram,.fit-views .fit-model{margin-top:0}
+
+/* Handy als zweite Kamera */
+.cam-phone{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.cam-pairing{display:grid;gap:.2rem}
+.cam-pairing p{margin:0}
+.cam-code{letter-spacing:.14em;font-size:1.1rem}
+.phone-cam .cam-view{max-width:720px;margin-inline:auto}
+.phone-cam .inline-form{align-items:end}

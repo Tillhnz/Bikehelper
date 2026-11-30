@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, Time, UniqueConstraint, func,
+    JSON, BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, Time, UniqueConstraint, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,6 +25,10 @@ class User(Base):
     strava_athlete_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)  # Körpergewicht für den Ratgeber
+    # Körpermaße für das Bikefitting: Innenbeinlänge (Schritthöhe, barfuß an der Wand gemessen) und Körpergröße.
+    # Damit lassen sich Fittingwerte als Anteil des Körpers lesen und auf das nächste Rad übertragen.
+    height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    inseam_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_hr: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Maximalpuls für die Pulszonen; leer = höchster gemessener Wert
     # Kartenhintergrund: eigener CARTO-Schlüssel (hat Vorrang vor dem Schlüssel des Servers)
     carto_api_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -557,3 +561,33 @@ class ActivityTag(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     state: Mapped[str] = mapped_column(String(10), default="manual")
     reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class BikeFitting(Base):
+    """Ein Bikefitting für ein Rad: Messwerte vorher (initial) und nachher (optimized) laut Maßblatt des Fitters."""
+    __tablename__ = "bike_fittings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    bike_id: Mapped[int] = mapped_column(ForeignKey("bikes.id", ondelete="CASCADE"), index=True)
+    fitted_on: Mapped[date] = mapped_column(Date, index=True)
+    fitter: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    saddle_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    pedal_system: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    crank_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    frame_size: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    initial: Mapped[dict] = mapped_column(JSON, default=dict)      # Ausgangsposition: {Feld: Wert}
+    optimized: Mapped[dict] = mapped_column(JSON, default=dict)    # optimierte Position
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)  # Tipps des Fitters, Einlegesohlen, Sonstiges
+
+
+class BikeFitCapture(Base):
+    """Ergebnis einer Kameraanalyse der Sitzposition (nur Messwerte, keine Bilder)."""
+    __tablename__ = "bike_fit_captures"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    bike_id: Mapped[int] = mapped_column(ForeignKey("bikes.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)   # {"side": {...}, "front": {...}}
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
