@@ -11,7 +11,8 @@ from app import habits, suggest  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Activity, Bike, User, WashEvent  # noqa: E402
+from app.models import Activity, Bike, Component, User, WashEvent  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from app.services import wear_between  # noqa: E402
 from app.weather.core import Hour  # noqa: E402
 
@@ -233,6 +234,9 @@ def test_rules_explain_their_wear_breakdown():
         uid = c.get("/api/me", headers=h).json()["id"]
         bike = c.post("/api/bikes", headers=h, json={"name": "Zerlegt", "type": "road"}).json()
         with SessionLocal() as db:
+            # Ohne Einbaudatum zählt die App keine Kilometer: Teile vor der Fahrt eingebaut
+            for comp in db.scalars(select(Component).where(Component.bike_id == bike["id"])):
+                comp.installed_at = date(2026, 5, 1)
             r = _ride(uid, bike["id"], datetime(2026, 5, 4, 8), HOME, WORK, km=100.0)
             r.moving_time_s, r.wet_minutes = 3600, 30.0  # halbe Fahrt im Regen
             db.add(r)

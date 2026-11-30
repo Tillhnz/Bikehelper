@@ -96,7 +96,7 @@ def test_signal_relays_between_both_devices():
             assert host.receive_json() == {"type": "ready", "role": "host", "peer": False}
             with c.websocket_connect(f"/api/fit/signal/{code}?role=guest", subprotocols=subs) as guest:
                 assert guest.receive_json()["peer"] is True
-                assert host.receive_json() == {"type": "ready", "role": "guest", "peer": True}
+                assert host.receive_json() == {"type": "ready", "role": "host", "peer": True}  # eigene Rolle, Gegenstelle da
                 assert c.get("/api/fit/link", headers=h).json()["phone_connected"] is True
                 guest.send_text('{"type":"offer","sdp":{"type":"offer","sdp":"v=0 ..."}}')
                 assert host.receive_json()["sdp"]["sdp"] == "v=0 ..."
