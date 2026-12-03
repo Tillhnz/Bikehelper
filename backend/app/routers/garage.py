@@ -67,7 +67,7 @@ def _bike_out(db: Session, bike: Bike) -> BikeOut:
         notes=bike.notes, retired=bike.retired, purchased_at=bike.purchased_at,
         chain_lube=bike.chain_lube or "oil", tire_width_mm=bike.tire_width_mm, rim_inner_mm=bike.rim_inner_mm,
         bike_weight_kg=bike.bike_weight_kg, tubeless=True if bike.tubeless is None else bike.tubeless,
-        hookless=bool(bike.hookless),
+        hookless=bool(bike.hookless), power_meter=bike.power_meter,
         total_km=round(bike_total_km(db, bike), 1),
         component_count=len(active),
         due_count=sum(1 for s in statuses if s == "due"),

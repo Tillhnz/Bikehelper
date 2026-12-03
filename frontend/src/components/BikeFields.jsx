@@ -31,6 +31,20 @@ export default function BikeFields({ form, setForm }) {
         Gewicht des Rades (kg)
         <input type="number" min="3" max="40" step="0.1" value={form.bike_weight_kg ?? ""} onChange={set("bike_weight_kg")} placeholder="z. B. 8,5" />
       </label>
+      <label className="span-all">
+        Leistungsmesser
+        <select value={form.power_meter === true ? "yes" : form.power_meter === false ? "no" : ""}
+          onChange={(e) => setForm({ ...form, power_meter: e.target.value === "yes" ? true : e.target.value === "no" ? false : null })}>
+          <option value="">unbekannt</option>
+          <option value="yes">ja, dieses Rad hat einen</option>
+          <option value="no">nein, dieses Rad hat keinen</option>
+        </select>
+        <span className="hint">
+          Hilft der automatischen Radzuordnung: Eine Fahrt mit aufgezeichneten Leistungsdaten kann nicht von einem Rad ohne
+          Leistungsmesser stammen. Trage es bei allen Rädern ein, dann wirkt die Regel sofort, auch ohne Vorgeschichte.
+          Umgekehrt gilt sie nicht, denn der Messer kann einmal aus gewesen sein.
+        </span>
+      </label>
       <div className="checks">
         <label className="check">
           <input type="checkbox" checked={!!form.hookless} onChange={check("hookless")} /> Hookless-Felgen
@@ -55,5 +69,6 @@ export function bikePayload(form) {
     bike_weight_kg: num(form.bike_weight_kg),
     tubeless: form.tubeless ?? true,
     hookless: !!form.hookless,
+    power_meter: form.power_meter === true || form.power_meter === false ? form.power_meter : null,
   };
 }

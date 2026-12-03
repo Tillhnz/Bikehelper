@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-03.1",
+    "date": "2026-12-03",
+    "title": "Radzuordnung: Leistungsmesser als harte Regel",
+    "changes": [
+      "Neu beim Rad: „Leistungsmesser: ja / nein / unbekannt“. Eine Fahrt mit aufgezeichneten Leistungsdaten kann nicht von einem Rad ohne Leistungsmesser stammen. Bleibt danach genau ein Rad übrig, steht die Zuordnung fest, sofort und ohne Vorgeschichte. Umgekehrt gilt die Regel nicht: Fehlende Leistungsdaten sagen wenig, der Messer kann aus gewesen sein.",
+      "Korrektur am Lernverfahren: Die Merkmale wurden alle gleichmäßig gedämpft, weil sie zusammenhängen. Dadurch kam ein einzelnes, eindeutiges Merkmal nie über die Sicherheitsschwelle von 90 Prozent. Zwei Räder, die sich nur darin unterscheiden, ob Leistungsdaten aufgezeichnet werden, ergaben nachweislich gar keinen Vorschlag. Jetzt zählt das aussagekräftigste Merkmal voll, die übrigen weiter gedämpft.",
+      "Räder, die eine Fahrt gar nicht gefahren haben können, scheiden jetzt auch bei den ähnlichen Fahrten aus, nicht nur in der Merkmalsschätzung."
+    ]
+  },
+  {
     "id": "2026-11-28.1",
     "date": "2026-11-28",
     "title": "Körpermaße im Profil und das Handy als zweite Kamera",

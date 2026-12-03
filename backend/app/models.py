@@ -90,6 +90,9 @@ class Bike(Base):
     bike_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     tubeless: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     hookless: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Ausstattung, an der sich eine Fahrt eindeutig erkennen lässt. True = vorhanden, False = nicht vorhanden,
+    # leer = unbekannt (dann zählt nur, was die App aus den bisherigen Fahrten gelernt hat).
+    power_meter: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="bikes")
     components: Mapped[list["Component"]] = relationship(back_populates="bike")

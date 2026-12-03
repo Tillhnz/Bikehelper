@@ -96,6 +96,7 @@ class BikeIn(BaseModel):
     bike_weight_kg: float | None = Field(default=None, ge=3, le=40)
     tubeless: bool | None = True
     hookless: bool | None = False
+    power_meter: bool | None = None  # Leistungsmesser am Rad: True, False oder leer für unbekannt
 
     @field_validator("chain_lube", mode="before")
     @classmethod

@@ -4,8 +4,12 @@ Die Zuordnung ist eine Schätzung. `auto_assign` übernimmt sie direkt (mit Begr
 zugeordnet oder bewusst ohne Rad gelassen hast, fasst der Server nie an, und automatisch zugeordnete Fahrten dienen nicht als Lernbeispiel. Hinweise in dieser Reihenfolge:
 0. Es gibt nur ein Rad: Das wird vorgeschlagen.
 1. Gleicher Radname (Strava-Export, intervals.icu): Gehören fast alle Fahrten mit diesem Namen zu einem Rad, ist das der Vorschlag.
-2. Ähnliche Fahrten: gleicher Startort (etwa 400 m), ähnliche Länge (±35 %) und Tageszeit (±2,5 h).
-3. Merkmale der Aufzeichnung, verglichen mit dem, was bei jedem Rad bisher typisch war (Naive-Bayes-Schätzung):
+2. Ausstattung: Eine Fahrt mit aufgezeichneten Leistungsdaten kann nicht von einem Rad stammen, für das „kein Leistungsmesser“
+   eingetragen ist. Bleibt danach genau ein Rad übrig, steht die Zuordnung fest. Sonst scheiden die unmöglichen Räder für die
+   folgenden Schritte aus. Die Regel gilt nur in diese Richtung: Fehlende Leistungsdaten sagen wenig, der Messer kann aus
+   gewesen sein oder die Datei enthält sie nicht.
+3. Ähnliche Fahrten: gleicher Startort (etwa 400 m), ähnliche Länge (±35 %) und Tageszeit (±2,5 h).
+4. Merkmale der Aufzeichnung, verglichen mit dem, was bei jedem Rad bisher typisch war (Naive-Bayes-Schätzung):
    Leistungs- und Trittfrequenzdaten vorhanden oder nicht, Datenquelle, Fahrtart (Gravel, Gelände, Straße, E-Bike, soweit die
    Datei oder der Export sie nennt) und Durchschnittstempo. Ein Untergrund steht in GPX/FIT nicht drin; die Fahrtart und das
    Tempo sind nur Anhaltspunkte dafür. Es wird nur vorgeschlagen, wenn ein Rad klar vorn liegt.
@@ -80,6 +84,22 @@ def _speed(distance_km: float | None, moving_time_s: int | None) -> float | None
     return distance_km / (moving_time_s / 3600)
 
 
+def has_power(a) -> bool:
+    """Wurden echte Leistungsdaten aufgezeichnet? avg_power kommt aus den Datenpunkten der Datei, nie aus einer Schätzung."""
+    return (a.avg_power or 0) > 0
+
+
+def _fits_equipment(bike: Bike, a) -> bool:
+    """Ein Rad ohne Leistungsmesser kann keine Fahrt mit Leistungsdaten gefahren sein."""
+    return not (has_power(a) and bike.power_meter is False)
+
+
+def _candidates(bikes: dict[int, Bike], a) -> dict[int, Bike]:
+    """Räder, die zu den Messwerten der Fahrt überhaupt passen. Schließt die Angabe alles aus, wird sie ignoriert."""
+    allowed = {i: b for i, b in bikes.items() if _fits_equipment(b, a)}
+    return allowed or bikes
+
+
 def _cat_features(a) -> dict[str, str | None]:
     """Kategoriale Merkmale einer Fahrt (None = unbekannt, zählt nicht)."""
     return {
@@ -133,7 +153,14 @@ def _model_suggestion(assigned: list, bikes: dict[int, Bike], target) -> dict | 
     if not any(parts[b] for b in cands):
         return None
 
-    score = {b: math.log(len(cands[b]) / total) + MODEL_DAMPING * sum(parts[b].values()) for b in cands}
+    # Merkmale hängen zusammen (wer mit Leistungsmesser fährt, zeichnet meist auch die Trittfrequenz auf), deshalb
+    # werden sie gedämpft. Das aussagekräftigste Merkmal zählt aber voll: Sonst könnte ein eindeutiges Merkmal allein
+    # nie für einen Vorschlag reichen, auch wenn es die Räder sauber trennt.
+    keys = {k for b in cands for k in parts[b]}
+    spread = {k: max(parts[b].get(k, 0.0) for b in cands) - min(parts[b].get(k, 0.0) for b in cands) for k in keys}
+    lead = max(spread, key=spread.get) if spread else None
+    score = {b: math.log(len(cands[b]) / total) + sum((1.0 if k == lead else MODEL_DAMPING) * v for k, v in parts[b].items())
+             for b in cands}
     top = max(score.values())
     expo = {b: math.exp(s - top) for b, s in score.items()}
     z = sum(expo.values())
@@ -195,6 +222,7 @@ def suggest_bikes(db: Session, user_id: int, targets: list[Activity]) -> dict[in
             by_gear.setdefault(r.gear_name.strip().lower(), Counter())[r.bike_id] += 1
     located = [r for r in assigned if r.start_lat is not None and r.start_lng is not None and r.distance_km]
 
+    declared = [b for b in bikes.values() if b.power_meter is False]
     for a in targets:
         gear = (a.gear_name or "").strip().lower()
         counts = by_gear.get(gear) if gear else None
@@ -205,9 +233,21 @@ def suggest_bikes(db: Session, user_id: int, targets: list[Activity]) -> dict[in
                 out[a.id] = {"bike_id": bike_id, "bike_name": bikes[bike_id].name,
                              "reason": f"{n} von {total} Fahrten mit dem Radnamen „{a.gear_name}“ gehören zu diesem Rad"}
                 continue
+
+        # Ausstattung: Räder ausschließen, die diese Fahrt gar nicht gefahren haben können
+        cand = _candidates(bikes, a)
+        if declared and has_power(a) and len(cand) == 1 and len(bikes) > 1:
+            only = next(iter(cand.values()))
+            missing = ", ".join(f"„{b.name}“" for b in declared[:3])
+            out[a.id] = {"bike_id": only.id, "bike_name": only.name,
+                         "reason": f"Leistungsdaten aufgezeichnet; {missing} hat keinen Leistungsmesser"}
+            continue
+
         if a.start_lat is not None and a.start_lng is not None and a.distance_km:
             near = Counter()
             for r in located:
+                if r.bike_id not in cand:
+                    continue
                 if abs(r.distance_km - a.distance_km) > LENGTH_TOLERANCE * a.distance_km:
                     continue
                 gap = abs(_minutes(r.start_date) - _minutes(a.start_date))
@@ -219,10 +259,10 @@ def suggest_bikes(db: Session, user_id: int, targets: list[Activity]) -> dict[in
             if total >= NEIGHBOR_MIN:
                 bike_id, n = near.most_common(1)[0]
                 if n / total >= NEIGHBOR_SHARE:
-                    out[a.id] = {"bike_id": bike_id, "bike_name": bikes[bike_id].name,
+                    out[a.id] = {"bike_id": bike_id, "bike_name": cand[bike_id].name,
                                  "reason": f"{n} von {total} ähnlichen Fahrten (gleicher Start, ähnliche Länge und Tageszeit) gehören zu diesem Rad"}
                     continue
-        guess = _model_suggestion(assigned, bikes, a)
+        guess = _model_suggestion([r for r in assigned if r.bike_id in cand], cand, a)
         if guess:
             out[a.id] = guess
     return out
