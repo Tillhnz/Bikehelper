@@ -1,8 +1,9 @@
+import time
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -32,6 +33,7 @@ def create_token(user: User) -> str:
 
 def current_user(
     request: Request,
+    response: Response,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -46,6 +48,10 @@ def current_user(
     if user is None or payload.get("tv", 0) != (user.token_version or 0) or user.active is False:
         raise unauthorized  # abgemeldet (Überall abmelden / Passwort geändert), gesperrt oder Konto gelöscht
     request.state.actor = user.email  # für das Ereignisprotokoll
+    # Gleitende Anmeldung: Wer BikeHelper nutzt (auch eingebettet, z. B. in Home Assistant), bleibt angemeldet.
+    # Ist das Token älter als einen Tag, bekommt der Browser ein frisches (X-Refresh-Token).
+    if payload.get("exp", 0) - time.time() < (settings.token_expire_days - 1) * 86400:
+        response.headers["X-Refresh-Token"] = create_token(user)
     return user
 
 
