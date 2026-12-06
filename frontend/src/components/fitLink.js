@@ -22,6 +22,10 @@ export function openSignal(code, role, handlers = {}) {
   };
 }
 
+// Merkt sich, welchen Code dieses Gerät selbst gestartet hat, damit es sich nicht selbst zur Kamera einlädt.
+export const OWN_LINK_KEY = "bh-fit-host-code";
+export const markOwnLink = (code) => { try { sessionStorage.setItem(OWN_LINK_KEY, code); } catch { /* ohne Speicher */ } };
+
 export const CLOSE_TEXT = {
   4401: "Nicht angemeldet. Melde dich auf diesem Gerät neu an.",
   4404: "Der Kopplungscode ist abgelaufen oder gehört zu einem anderen Konto. Starte die Kopplung am Laptop neu.",

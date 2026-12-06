@@ -11,6 +11,7 @@ export default function PhoneCamera() {
   const [error, setError] = useState("");
   const [facing, setFacing] = useState("environment");
   const [state, setState] = useState("");
+  const [ratio, setRatio] = useState(16 / 9);
   const video = useRef(null);
   const stream = useRef(null), signal = useRef(null), peer = useRef(null), wake = useRef(null);
 
@@ -35,7 +36,7 @@ export default function PhoneCamera() {
         throw new Error("Der Browser gibt die Kamera nur über HTTPS frei. Öffne BikeHelper über die https-Adresse.");
       }
       const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, frameRate: { ideal: 30 } },
         audio: false,
       });
       stream.current = s;
@@ -103,8 +104,9 @@ export default function PhoneCamera() {
       )}
 
       <section className="panel">
-        <div className="cam-view">
-          <video ref={video} muted playsInline />
+        <div className="cam-view" style={{ aspectRatio: ratio }}>
+          <video ref={video} muted playsInline
+            onLoadedMetadata={(e) => e.currentTarget.videoWidth && setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />
           {stage === "live" && <span className="cam-tag">verbunden · Bild läuft zum Laptop</span>}
           {stage === "connecting" && <span className="cam-tag">verbinde …{state ? ` ${state}` : ""}</span>}
         </div>

@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-06.2",
+    "date": "2026-12-06",
+    "title": "Kameraanalyse: beide Ansichten gleichzeitig, kein Zoom, Hinweis aufs Handy",
+    "changes": [
+      "Das Kamerabild wirkte herangezoomt: Die App hat 1280 mal 720 verlangt, und bei Kameras mit anderem Seitenverhältnis schneidet der Browser dafür das Bild zu. Jetzt wird nur noch die Breite gewünscht, das Bildformat kommt von der Kamera. Vorschau, Aufnahme und Abspieler richten sich danach.",
+      "Seitenansicht und Frontansicht haben jetzt je eine eigene Kameraauswahl und laufen nebeneinander. Mit zwei Kameras (zum Beispiel Laptop seitlich, Handy vorn) nimmst du beide gleichzeitig auf, danach werden sie nacheinander ausgewertet. Mit einer Kamera geht es wie bisher nacheinander.",
+      "Das Handy muss nicht mehr von Hand auf die Zweitkamera-Seite: Läuft am anderen Gerät eine Kameraanalyse, erscheint auf dem Handy auf jeder Seite ein Hinweis mit dem Knopf „Kamera senden“. Das Gerät, das die Kopplung gestartet hat, sieht ihn nicht.",
+      "Verbindet sich das Handy, landet sein Bild automatisch in der noch freien Ansicht, meist der Frontansicht."
+    ]
+  },
+  {
     "id": "2026-12-06.1",
     "date": "2026-12-06",
     "title": "3D-Modell zoomt beim Drehen nicht mehr",

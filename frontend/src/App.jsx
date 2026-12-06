@@ -6,6 +6,7 @@ import WhatsNew from "./components/WhatsNew.jsx";
 import Tour from "./components/Tour.jsx";
 import Shell from "./components/Shell.jsx";
 import { ErrorBoundary, FeedbackHost, toast } from "./components/feedback.jsx";
+import FitLinkBanner from "./components/FitLinkBanner.jsx";
 import { resetUploads, resumeActive } from "./uploads.js";
 import Admin from "./pages/Admin.jsx";
 import Login from "./pages/Login.jsx";
@@ -106,6 +107,7 @@ export default function App() {
     <WhatsNew user={user} onClose={() => setUser((u) => ({ ...u, whatsnew: null }))} />
     <UiModeContext.Provider value={user.ui_mode ?? "expert"}>
     <Shell user={user} onLogout={logout}>
+      <FitLinkBanner />
       <ErrorBoundary key={dataVersion}>
       <Routes>
         <Route path="/" element={<Home />} />
