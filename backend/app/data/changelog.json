@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-06.1",
+    "date": "2026-12-06",
+    "title": "3D-Modell zoomt beim Drehen nicht mehr",
+    "changes": [
+      "Das Modell im Bikefitting passte den Bildausschnitt bei jeder Drehung neu an, dadurch wurde das Rad beim Ziehen ständig größer und kleiner. Der Ausschnitt steht jetzt fest: Beim Drehen dreht sich nur die Ansicht, der Maßstab bleibt gleich. Er wird einmal so gewählt, dass das Rad in jeder Lage vollständig ins Bild passt."
+    ]
+  },
+  {
     "id": "2026-12-03.1",
     "date": "2026-12-03",
     "title": "Radzuordnung: Leistungsmesser als harte Regel",

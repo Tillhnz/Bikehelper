@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { BAR_PROFILE, CHAINRING_R, CRANK_Q, HUB_HALF, RIM_R, WHEEL_R, circlePts, frame, pose, v } from "./fitGeometry.js";
 
 // Drehbares Drahtmodell. Die Punkte stehen in Zentimetern im Raum (x vorn, y oben, z rechts),
@@ -95,34 +95,48 @@ export default function FitModel3D({ initial, optimized, crankMm, frameSize, sta
   const [yaw, setYaw] = useState(startYaw);
   const [pitch, setPitch] = useState(startPitch);
   const drag = useRef(null);
-  if (!a && !b) return null;
 
   const crank = typeof crankMm === "number" ? crankMm / 10 : 17.25;
-  const parts = [
+  const parts = a || b ? [
     ...groundParts(fr, fr.rearAxle.x - WHEEL_R, fr.frontAxle.x + WHEEL_R),
     ...bikeParts(fr, crank),
     ...(a && b ? build(fr, a, "m3-old") : []),
     ...build(fr, b || a, "m3-new"),
-  ];
-  const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+  ] : [];
+
+  // Fester Bildausschnitt: Beim Drehen soll sich nur die Ansicht drehen, nichts größer oder kleiner werden.
+  // Er wird einmal so bestimmt, dass das Rad in jeder Drehung hineinpasst, und ändert sich danach nicht mehr.
+  const viewBox = useMemo(() => {
+    const solid = parts.filter((part) => !part.loose);   // das Bodenraster darf aus dem Bild laufen
+    if (!solid.length) return "0 0 100 62.5";
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let y = -180; y < 180; y += 15) {
+      for (const p of [-25, 0, 25, 52, 75]) {
+        for (const part of solid) {
+          for (const q of part.pts) {
+            const r = project(q, y, p);
+            x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x);
+            y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y);
+          }
+        }
+      }
+    }
+    const ASPECT = 1.6, PAD = 1.04;
+    let w = (x1 - x0) * PAD, h = (y1 - y0) * PAD;
+    if (w / h < ASPECT) w = h * ASPECT; else h = w / ASPECT;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    return [cx - w / 2, cy - h / 2, w, h].map((n) => Math.round(n * 10) / 10).join(" ");
+  }, [fr.size, crank, JSON.stringify(initial), JSON.stringify(optimized)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!a && !b) return null;
+
   const drawn = parts.map((part) => {
     const pts = part.pts.map((q) => project(q, yaw, pitch));
     const depth = pts.reduce((s, q) => s + q.z, 0) / pts.length;
     const sc = pts.reduce((s, q) => s + q.s, 0) / pts.length / (FOV / DIST);
-    if (!part.loose) for (const q of pts) {   // das Bodenraster bestimmt den Ausschnitt nicht mit
-      box.x0 = Math.min(box.x0, q.x); box.x1 = Math.max(box.x1, q.x);
-      box.y0 = Math.min(box.y0, q.y); box.y1 = Math.max(box.y1, q.y);
-    }
     const d = `M${pts.map((q) => `${Math.round(q.x * 100) / 100},${Math.round(q.y * 100) / 100}`).join(" L")}${part.closed ? " Z" : ""}`;
     return { d, cls: part.cls, w: Math.max(.3, part.w * sc), depth };
   }).sort((x, y) => x.depth - y.depth);
-
-  // Bildausschnitt folgt dem Modell, damit jede Ansicht den Rahmen ausfüllt
-  const ASPECT = 1.6, PAD = 1.07;
-  let w = Math.max(40, (box.x1 - box.x0) * PAD), h = Math.max(30, (box.y1 - box.y0) * PAD);
-  if (w / h < ASPECT) w = h * ASPECT; else h = w / ASPECT;
-  const cx = (box.x0 + box.x1) / 2, cyy = (box.y0 + box.y1) / 2;
-  const viewBox = [cx - w / 2, cyy - h / 2, w, h].map((n) => Math.round(n * 10) / 10).join(" ");
 
   function down(e) {
     drag.current = { x: e.clientX, y: e.clientY, yaw, pitch };
