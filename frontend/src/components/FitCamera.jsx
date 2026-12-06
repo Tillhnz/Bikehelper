@@ -9,7 +9,8 @@ import { CLOSE_TEXT, connectPeer, iceConfig, markOwnLink, openSignal } from "./f
 // Kameraanalyse der Sitzposition. Aufnahme, Auswertung und Abspielen laufen im Browser:
 // Die Bilder verlassen den Rechner nicht. Zum Server gehen nur Zahlen, und das nur auf Knopfdruck.
 // Die Erkennung (MediaPipe Pose Landmarker) liegt unter /mediapipe/ und wird beim Bauen des Frontends abgelegt.
-const CAPTURE_S = 15;
+const LENGTHS = [10, 15, 20, 30, 45];   // wählbare Aufnahmedauer in Sekunden
+const CAPTURE_S = 15;                   // Vorgabe
 const STEP_FPS = 20;              // so dicht wird die Aufnahme nachher abgetastet
 const PHONE = "__phone__";       // zweite Kamera über das eigene Handy
 const LEADS = [0, 10, 15, 20];   // wählbarer Vorlauf vor der Aufnahme, in Sekunden
@@ -42,6 +43,28 @@ const fmt = (x) => (x == null ? "–" : String(Math.round(x * 10) / 10).replace(
 const pct = (n) => `${Math.round(n * 100)} %`;
 
 // ---------- Erkennung ----------
+
+// Kurze Töne zum Start und Ende der Aufnahme. Der Tonkanal wird erst beim Klick geöffnet, vorher erlaubt ihn der Browser nicht.
+let audio = null;
+function beep(freq, ms = 160, when = 0) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const t0 = audio.currentTime + when;
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = "sine"; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.3, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + ms / 1000);
+    osc.connect(gain); gain.connect(audio.destination);
+    osc.start(t0); osc.stop(t0 + ms / 1000 + 0.03);
+  } catch { /* ohne Ton geht es auch */ }
+}
+const SOUNDS = {
+  tick: () => beep(660, 90),
+  start: () => { beep(880, 120); beep(1320, 180, 0.16); },
+  stop: () => { beep(660, 150); beep(440, 260, 0.17); },
+};
 
 let visionLib = null;
 async function makeLandmarker() {
@@ -157,12 +180,12 @@ function Advice({ items }) {
 /** Abspieler mit eingezeichneten Linien und Winkeln. */
 const RATES = [0.25, 0.5, 0.75, 1];
 
-function Player({ src, times, poses, view, marks, label }) {
+export function Player({ src, times, poses, view, marks, label, duration }) {
   const video = useRef(null), canvas = useRef(null), raf = useRef(0);
   const [rate, setRate] = useState(0.5);
   const [lines, setLines] = useState(true);
   const [t, setT] = useState(0);
-  const [dur, setDur] = useState(0);
+  const [dur, setDur] = useState(Number.isFinite(duration) && duration > 0 ? duration : 0);
   const [ratio, setRatio] = useState(16 / 9);
   const [playing, setPlaying] = useState(false);
 
@@ -193,9 +216,19 @@ function Player({ src, times, poses, view, marks, label }) {
       <div className="cam-view" style={{ aspectRatio: ratio }}>
         <video ref={video} src={src} muted playsInline loop
           onLoadedMetadata={(e) => {
-            setDur(e.currentTarget.duration || 0);
-            e.currentTarget.playbackRate = rate;     // beim Laden eines anderen Videos geht das Tempo sonst verloren
-            if (e.currentTarget.videoWidth) setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight);
+            const v = e.currentTarget;
+            v.playbackRate = rate;                   // beim Laden eines anderen Videos geht das Tempo sonst verloren
+            if (v.videoWidth) setRatio(v.videoWidth / v.videoHeight);
+            if (Number.isFinite(v.duration) && v.duration > 0) { setDur(v.duration); return; }
+            // Frisch aufgenommene Dateien tragen oft keine Dauer. Einmal ans Ende springen holt sie nach.
+            if (Number.isFinite(duration) && duration > 0) { setDur(duration); return; }
+            const done = () => {
+              v.removeEventListener("seeked", done);
+              setDur(Number.isFinite(v.duration) ? v.duration : 0);
+              v.currentTime = 0;
+            };
+            v.addEventListener("seeked", done);
+            try { v.currentTime = 1e6; } catch { /* dann eben ohne Zeitleiste */ }
           }}
           onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
         <canvas ref={canvas} />
@@ -216,7 +249,7 @@ function Player({ src, times, poses, view, marks, label }) {
             {String(r).replace("0.", ",").replace(",25", "0,25×").replace(",5", "0,5×").replace(",75", "0,75×").replace("1", "1×")}
           </button>
         ))}
-        <label className="cam-switch">
+        <label className="check cam-switch">
           <input type="checkbox" checked={lines} onChange={(e) => setLines(e.target.checked)} /> Linien
         </label>
       </div>
@@ -384,6 +417,11 @@ export default function FitCamera({ bike, fitting, body = {} }) {
     try { const v = Number(localStorage.getItem("bh-fit-lead")); return LEADS.includes(v) ? v : 10; } catch { return 10; }
   });
   const [count, setCount] = useState(0);            // laufender Vorlauf
+  const [lenS, setLenS] = useState(() => {          // Dauer der Aufnahme
+    try { const v = Number(localStorage.getItem("bh-fit-len")); return LENGTHS.includes(v) ? v : CAPTURE_S; } catch { return CAPTURE_S; }
+  });
+  const [sound, setSound] = useState(() => { try { return localStorage.getItem("bh-fit-sound") !== "0"; } catch { return true; } });
+  const [watch, setWatch] = useState(null);         // gespeicherte Aufnahme, die gerade angesehen wird
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState({});        // { side: {metrics, blob, url, times, poses}, front: {...} }
   const [shown, setShown] = useState("side");
@@ -492,12 +530,14 @@ export default function FitCamera({ bike, fitting, body = {} }) {
       setStage("lead"); abort.current = false;
       for (let n = leadS; n > 0; n--) {
         setCount(n);
+        if (sound && n <= 3) SOUNDS.tick();
         await new Promise((r) => setTimeout(r, 1000));
         if (abort.current) { setCount(0); setStage("setup"); return; }
       }
       setCount(0);
     }
-    setStage("record"); setLeft(CAPTURE_S);
+    if (sound) SOUNDS.start();
+    setStage("record"); setLeft(lenS);
     const mimeType = pickMime();
     const running = active.map((v) => {
       const chunks = [];
@@ -509,9 +549,10 @@ export default function FitCamera({ bike, fitting, body = {} }) {
     });
     recorders.current = running.map((r) => r.rec);
     const t0 = Date.now();
-    const tick = setInterval(() => setLeft(Math.max(0, Math.ceil(CAPTURE_S - (Date.now() - t0) / 1000))), 200);
-    await new Promise((r) => setTimeout(r, CAPTURE_S * 1000));
+    const tick = setInterval(() => setLeft(Math.max(0, Math.ceil(lenS - (Date.now() - t0) / 1000))), 200);
+    await new Promise((r) => setTimeout(r, lenS * 1000));
     clearInterval(tick);
+    if (sound) SOUNDS.stop();
     for (const r of running) { try { r.rec.stop(); } catch { /* war schon aus */ } }
     recorders.current = [];
     // Erst alle Aufnahmen abholen, dann umschalten: Beim Wechsel der Anzeige gehen die Kameras aus.
@@ -520,25 +561,26 @@ export default function FitCamera({ bike, fitting, body = {} }) {
 
     setStage("analyse"); setProgress(0);
     const trouble = [];
-    try {
-      for (const [i, r] of takes.entries()) {
-        const blob = r.blob;
-        const out = await analyseClip(blob, r.view, (p) => setProgress((i + p) / takes.length));
-        const url = URL.createObjectURL(blob);
-        urls.current.push(url);
-        setResult((prev) => {
-          prev[r.view]?.url && URL.revokeObjectURL(prev[r.view].url);
-          return { ...prev, [r.view]: { ...out, blob, url, view: r.view } };
-        });
+    for (const [i, r] of takes.entries()) {
+      const url = URL.createObjectURL(r.blob);
+      urls.current.push(url);
+      let out = {};
+      try {
+        // Die Aufnahme wird auch dann behalten, wenn die Auswertung scheitert: ansehen kann man sie trotzdem.
+        out = await analyseClip(r.blob, r.view, (p) => setProgress((i + p) / takes.length));
         if (out.metrics?.error) trouble.push(`${VIEWS[r.view].name}: ${out.metrics.error}`);
+      } catch (e) {
+        trouble.push(`${VIEWS[r.view].name}: Die Auswertung ist fehlgeschlagen (${e?.message || "unbekannter Fehler"}). Die Aufnahme kannst du trotzdem ansehen.`);
       }
-      setShown(takes[0].view);
-      setStage("review");
-      if (trouble.length) setError(trouble.join(" "));
-    } catch (e) {
-      setError(e?.message || "Die Auswertung ist fehlgeschlagen.");
-      setStage("setup");
+      if (!r.blob.size) trouble.push(`${VIEWS[r.view].name}: Die Aufnahme ist leer geblieben.`);
+      setResult((prev) => {
+        if (prev[r.view]?.url) URL.revokeObjectURL(prev[r.view].url);
+        return { ...prev, [r.view]: { ...out, blob: r.blob, url, view: r.view, seconds: out.duration || lenS } };
+      });
     }
+    setShown(takes[0].view);
+    setStage("review");
+    setError(trouble.join(" "));
   }
 
   const metrics = Object.fromEntries(Object.entries(result).map(([k, r]) => [k, r.metrics]));
@@ -566,9 +608,27 @@ export default function FitCamera({ bike, fitting, body = {} }) {
     } catch (e) { setError(e.message || "Das Video ließ sich nicht zwischenspeichern."); } finally { setBusy(false); }
   }
 
+  /** Gespeicherte Aufnahme holen und im Abspieler zeigen, mit Tempo, Einzelbildern und Linienschalter. */
+  async function openClip(c) {
+    setError("");
+    try {
+      const full = await loadClip(c.id);
+      if (!full?.blob) { setError("Diese Aufnahme ist nicht mehr da."); return; }
+      setWatch((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { ...full, url: URL.createObjectURL(full.blob) };
+      });
+    } catch (e) { setError(e?.message || "Die Aufnahme ließ sich nicht öffnen."); }
+  }
+
+  function closeWatch() {
+    setWatch((prev) => { if (prev?.url) URL.revokeObjectURL(prev.url); return null; });
+  }
+
   async function removeClip(c) {
     if (!await confirmDialog(`Die Aufnahme vom ${fmtDateTime(c.at)} löschen?`)) return;
     await deleteClip(c.id);
+    if (watch?.id === c.id) closeWatch();
     setCompare((p) => p.filter((x) => x !== c.id));
     await loadHistory();
   }
@@ -639,10 +699,27 @@ export default function FitCamera({ bike, fitting, body = {} }) {
             <button className="btn primary" onClick={record} disabled={stage !== "setup" || !picked.length}>
               {stage === "lead" ? `Startet in ${count} s …`
                 : stage === "record" ? `Aufnahme läuft … noch ${left} s`
-                : picked.length > 1 ? `Beide Ansichten aufnehmen (${CAPTURE_S} s)`
-                : picked.length === 1 ? `${VIEWS[picked[0]].name} aufnehmen (${CAPTURE_S} s)` : "Keine Kamera gewählt"}
+                : picked.length > 1 ? `Beide Ansichten aufnehmen (${lenS} s)`
+                : picked.length === 1 ? `${VIEWS[picked[0]].name} aufnehmen (${lenS} s)` : "Keine Kamera gewählt"}
             </button>
             {stage === "lead" && <button className="btn" onClick={() => { abort.current = true; }}>Abbrechen</button>}
+            <label className="cam-pick cam-lead-pick">Dauer
+              <select value={lenS} disabled={stage !== "setup"}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setLenS(v); setLeft(v);
+                  try { localStorage.setItem("bh-fit-len", String(v)); } catch { /* ohne Speicher */ }
+                }}>
+                {LENGTHS.map((v) => <option key={v} value={v}>{v} s</option>)}
+              </select>
+            </label>
+            <label className="check cam-switch">
+              <input type="checkbox" checked={sound} disabled={stage !== "setup"}
+                onChange={(e) => {
+                  setSound(e.target.checked);
+                  try { localStorage.setItem("bh-fit-sound", e.target.checked ? "1" : "0"); } catch { /* ohne Speicher */ }
+                }} /> Ton
+            </label>
             <label className="cam-pick cam-lead-pick">Vorlauf
               <select value={leadS} disabled={stage !== "setup"}
                 onChange={(e) => {
@@ -686,11 +763,15 @@ export default function FitCamera({ bike, fitting, body = {} }) {
           )}
           {result[shown] && (
             <Player src={result[shown].url} times={result[shown].times} poses={result[shown].poses} view={shown}
-              marks={result[shown].metrics?.marks} label={VIEWS[shown].name} />
+              marks={result[shown].metrics?.marks} label={VIEWS[shown].name} duration={result[shown].seconds} />
           )}
           <Metrics metrics={result[shown]?.metrics} view={shown} />
           <h4>Was du daraus machen kannst</h4>
           <Advice items={tips} />
+          <p className="muted small">
+            Die Aufnahme ist nur bis zum Schließen da. „Video behalten“ legt sie in diesem Browser ab, dann kannst du sie
+            unten unter „Gespeichertes“ jederzeit wieder ansehen und mit einer späteren vergleichen.
+          </p>
           <p className="muted small">
             Die Vorschläge rechnen mit etwa 5 Grad Kniewinkel je Zentimeter Sattelhöhe und sind auf einen Zentimeter begrenzt.
             Ändere immer nur eine Sache und fahre sie ein paar Ausfahrten, bevor du weitermisst. Bei Schmerzen ist ein Fitter
@@ -710,7 +791,10 @@ export default function FitCamera({ bike, fitting, body = {} }) {
           <summary>Gespeichertes ({saved.length} Messungen, {clips.length} Videos)</summary>
           {clips.length > 0 && (
             <>
-              <p className="muted small">Videos liegen nur in diesem Browser. Wähle zwei aus, um vorher und nachher nebeneinander zu sehen.</p>
+              <p className="muted small">
+                Videos liegen nur in diesem Browser. „Ansehen“ zeigt eine Aufnahme im Abspieler, mit Zeitlupe, Einzelbildern
+                und abschaltbaren Linien. Hakst du zwei an, laufen sie nebeneinander für den Vergleich vorher und nachher.
+              </p>
               <ul className="cam-clips">
                 {clips.map((c) => (
                   <li key={c.id}>
@@ -719,10 +803,24 @@ export default function FitCamera({ bike, fitting, body = {} }) {
                         onChange={(e) => setCompare((p) => (e.target.checked ? [...p, c.id].slice(-2) : p.filter((x) => x !== c.id)))} />
                       {fmtDateTime(c.at)} · {VIEWS[c.view]?.short || c.view} · {Math.round(c.bytes / 1e5) / 10} MB
                     </label>
-                    <button className="link small danger" onClick={() => removeClip(c)}>Löschen</button>
+                    <span className="cam-clip-acts">
+                      <button className="btn small" onClick={() => openClip(c)}>Ansehen</button>
+                      <button className="link small danger" onClick={() => removeClip(c)}>Löschen</button>
+                    </span>
                   </li>
                 ))}
               </ul>
+              {watch && (
+                <div className="cam-watch">
+                  <div className="fit-card-top">
+                    <strong>{fmtDateTime(watch.at)} · {VIEWS[watch.view]?.name || watch.view}</strong>
+                    <button className="link small" onClick={closeWatch}>schließen</button>
+                  </div>
+                  <Player src={watch.url} times={watch.times} poses={watch.poses} view={watch.view}
+                    marks={watch.metrics?.marks} label={VIEWS[watch.view]?.name} duration={watch.metrics?.seconds} />
+                  <Metrics metrics={watch.metrics} view={watch.view} />
+                </div>
+              )}
               {compare.length === 2 && <CompareClips ids={compare} />}
             </>
           )}

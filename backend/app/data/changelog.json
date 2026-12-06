@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-06.4",
+    "date": "2026-12-06",
+    "title": "Kameraanalyse: Abspieler repariert, Ton und Dauer",
+    "changes": [
+      "Fehler behoben: Nach der Aufnahme war kein Bild zu sehen. Das Videofeld war in der Anzeige auf null Breite zusammengefallen, der Abspieler war also da, aber unsichtbar.",
+      "Fehler behoben: Gespeicherte Aufnahmen ließen sich nur paarweise zum Vergleich öffnen. Jetzt gibt es je Aufnahme einen Knopf „Ansehen“, mit Zeitlupe, Einzelbildern und abschaltbaren Linien.",
+      "Die Zeitleiste frisch aufgenommener Videos blieb tot, weil solche Dateien oft keine Länge im Kopf tragen. Der Abspieler holt sie jetzt nach.",
+      "Neu: Ton beim Start und am Ende der Aufnahme, dazu ein Ticken in den letzten drei Sekunden des Vorlaufs. Abschaltbar.",
+      "Neu: Die Dauer der Aufnahme ist wählbar, 10 bis 45 Sekunden.",
+      "Scheitert die Auswertung einer Aufnahme, geht die Aufnahme nicht mehr verloren: Sie lässt sich trotzdem ansehen und behalten."
+    ]
+  },
+  {
     "id": "2026-12-06.3",
     "date": "2026-12-06",
     "title": "Kameraanalyse: Vorlauf, Zeitlupe und ruhigeres Overlay",
