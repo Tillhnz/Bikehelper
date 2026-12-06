@@ -1692,7 +1692,7 @@ h1 { text-shadow: 0 2px 24px color-mix(in srgb, var(--celeste) 25%, transparent)
 .cam-progress progress{width:100%;max-width:760px;height:.5rem}
 .cam-player{display:grid;gap:.4rem}
 .cam-controls{display:flex;align-items:center;gap:.4rem;max-width:760px}
-.cam-controls input[type=range]{flex:1;min-width:0}
+.cam-controls input[type=range]{flex:1;min-width:0;accent-color:var(--celeste);height:1.1rem}
 .cam-time{min-width:3.4rem;text-align:right}
 .cam-row{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1.3fr)}
 .cam-advice{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
@@ -1743,3 +1743,11 @@ h1 { text-shadow: 0 2px 24px color-mix(in srgb, var(--celeste) 25%, transparent)
   margin:0 0 .9rem;padding:.6rem .9rem;border-radius:var(--r-ctl);background:var(--panel-2);
   border:1px solid var(--line);border-left:3px solid var(--celeste);font-size:.92rem}
 .fit-call-acts{display:flex;align-items:center;gap:.6rem}
+.cam-lead{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(3rem,18vw,6rem);
+  font-weight:700;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.8);pointer-events:none}
+.cam-start{align-items:end;flex-wrap:wrap}
+.cam-lead-pick{font-size:.85rem;color:var(--mute)}
+.cam-controls-2{flex-wrap:wrap;gap:.35rem}
+.cam-switch{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;font-size:.85rem;color:var(--mute);margin-left:.4rem}
+.cam-player .cam-view{max-height:min(60vh,520px);width:auto;max-width:100%;margin-inline:auto}
+.cam-res{font-size:.85rem;color:var(--mute)}

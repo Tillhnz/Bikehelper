@@ -12,6 +12,10 @@ import { CLOSE_TEXT, connectPeer, iceConfig, markOwnLink, openSignal } from "./f
 const CAPTURE_S = 15;
 const STEP_FPS = 20;              // so dicht wird die Aufnahme nachher abgetastet
 const PHONE = "__phone__";       // zweite Kamera über das eigene Handy
+const LEADS = [0, 10, 15, 20];   // wählbarer Vorlauf vor der Aufnahme, in Sekunden
+// Zum Ausprobieren, wenn eine Kamera das Bild beschneidet: verbreitete Aufnahmemodi.
+const MODES = [["auto", "automatisch"], ["1920x1080", "1920 × 1080 (16:9)"], ["1280x720", "1280 × 720 (16:9)"],
+  ["1280x960", "1280 × 960 (4:3)"], ["640x480", "640 × 480 (4:3)"]];
 
 const VIEWS = {
   side: {
@@ -151,8 +155,12 @@ function Advice({ items }) {
 }
 
 /** Abspieler mit eingezeichneten Linien und Winkeln. */
+const RATES = [0.25, 0.5, 0.75, 1];
+
 function Player({ src, times, poses, view, marks, label }) {
   const video = useRef(null), canvas = useRef(null), raf = useRef(0);
+  const [rate, setRate] = useState(0.5);
+  const [lines, setLines] = useState(true);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
   const [ratio, setRatio] = useState(16 / 9);
@@ -161,9 +169,11 @@ function Player({ src, times, poses, view, marks, label }) {
   const paint = useCallback(() => {
     const v = video.current, c = canvas.current;
     if (!v || !c) return;
-    drawPose(c, v, poseAt(times, poses, v.currentTime), view);
+    drawPose(c, v, lines ? poseAt(times, poses, v.currentTime) : null, view);
     setT(v.currentTime);
-  }, [times, poses, view]);
+  }, [times, poses, view, lines]);
+
+  useEffect(() => { if (video.current) video.current.playbackRate = rate; }, [rate]);
 
   useEffect(() => {
     const loop = () => { paint(); raf.current = requestAnimationFrame(loop); };
@@ -184,6 +194,7 @@ function Player({ src, times, poses, view, marks, label }) {
         <video ref={video} src={src} muted playsInline loop
           onLoadedMetadata={(e) => {
             setDur(e.currentTarget.duration || 0);
+            e.currentTarget.playbackRate = rate;     // beim Laden eines anderen Videos geht das Tempo sonst verloren
             if (e.currentTarget.videoWidth) setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight);
           }}
           onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
@@ -197,6 +208,17 @@ function Player({ src, times, poses, view, marks, label }) {
         <input type="range" min="0" max={dur || 1} step="0.02" value={t} aria-label="Zeitpunkt"
           onChange={(e) => { if (video.current) video.current.pause(); jump(Number(e.target.value)); }} />
         <span className="muted small cam-time">{t.toFixed(1)} s</span>
+      </div>
+      <div className="cam-controls cam-controls-2">
+        <span className="muted small">Tempo</span>
+        {RATES.map((r) => (
+          <button key={r} type="button" className={`btn small${rate === r ? " primary" : ""}`} onClick={() => setRate(r)}>
+            {String(r).replace("0.", ",").replace(",25", "0,25×").replace(",5", "0,5×").replace(",75", "0,75×").replace("1", "1×")}
+          </button>
+        ))}
+        <label className="cam-switch">
+          <input type="checkbox" checked={lines} onChange={(e) => setLines(e.target.checked)} /> Linien
+        </label>
       </div>
       {marks?.length > 0 && (
         <div className="chips">
@@ -212,10 +234,13 @@ function Player({ src, times, poses, view, marks, label }) {
  * Eine Kameraansicht: Quelle wählen, Vorschau mit Skelett zeigen und den Strom nach oben melden.
  * Jede Ansicht hat ihre eigene Bühne, damit Seite und Front gleichzeitig laufen können.
  */
-function Stage({ view, source, phoneStream, devices, taken, onPick, locked, onStream }) {
+function Stage({ view, source, phoneStream, devices, taken, onPick, locked, onStream, lead }) {
   const video = useRef(null), canvas = useRef(null), raf = useRef(0), own = useRef(false), lm = useRef(null);
   const [ratio, setRatio] = useState(16 / 9);
   const [problem, setProblem] = useState("");
+  const [info, setInfo] = useState(null);     // was die Kamera tatsächlich liefert
+  const [mode, setMode] = useState("auto");
+  const track = useRef(null);
   const cfg = VIEWS[view];
 
   useEffect(() => {
@@ -227,14 +252,26 @@ function Stage({ view, source, phoneStream, devices, taken, onPick, locked, onSt
       try {
         const usePhone = source === PHONE;
         if (usePhone && !phoneStream) { setProblem("Das Handy ist nicht verbunden."); return; }
-        // Nur die Breite wünschen: Erzwingt man zusätzlich die Höhe, schneidet der Browser das Bild
-        // auf dieses Seitenverhältnis zu, und die Kamera wirkt herangezoomt.
+        // Nur die Breite wünschen und resizeMode "none": Sonst darf der Browser das Bild zuschneiden
+        // und skalieren, um ein gewünschtes Format zu treffen, und die Kamera wirkt herangezoomt.
         const s = usePhone ? phoneStream
-          : await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: source }, width: { ideal: 1280 } } });
+          : await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: source }, width: { ideal: 1280 }, resizeMode: "none" },
+          });
         if (dead) { if (!usePhone) s.getTracks().forEach((t) => t.stop()); return; }
         own.current = !usePhone;
         mine = own.current ? s : null;
         onStream(view, s);
+        const vt = s.getVideoTracks()[0];
+        track.current = vt;
+        if (vt && own.current) {
+          // Manche Kameras liefern einen eingestellten Zoom mit. Wenn der Browser ihn hergibt, auf Weitwinkel stellen.
+          try {
+            const caps = vt.getCapabilities?.() || {};
+            if (caps.zoom && vt.getSettings().zoom > caps.zoom.min) await vt.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+          } catch { /* die meisten Kameras können das nicht */ }
+        }
+        if (vt) describe(vt);
         if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}); }
         if (!lm.current) lm.current = await makeLandmarker();
         let stamp = 0, last = -1;
@@ -245,7 +282,7 @@ function Stage({ view, source, phoneStream, devices, taken, onPick, locked, onSt
             last = v.currentTime;
             try {
               const found = lm.current.detectForVideo(v, (stamp += 40));
-              if (canvas.current) drawPose(canvas.current, v, found.landmarks?.[0], view);
+              if (canvas.current) drawPose(canvas.current, v, found.landmarks?.[0], view, { steady: true });
             } catch { /* einzelne Bilder dürfen ausfallen */ }
           }
           raf.current = requestAnimationFrame(loop);
@@ -266,6 +303,29 @@ function Stage({ view, source, phoneStream, devices, taken, onPick, locked, onSt
     };
   }, [source, phoneStream]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  function describe(vt) {
+    const st = vt.getSettings?.() || {};
+    const caps = vt.getCapabilities?.() || {};
+    setInfo({ w: st.width, h: st.height, maxW: caps.width?.max, maxH: caps.height?.max, label: vt.label || "" });
+  }
+
+  /** Aufnahmemodus wechseln, falls die Kamera das Bild beschneidet. */
+  async function setResolution(value) {
+    setMode(value);
+    const vt = track.current;
+    if (!vt || !own.current) return;
+    try {
+      if (value === "auto") await vt.applyConstraints({ width: { ideal: 1280 }, resizeMode: "none" });
+      else {
+        const [w, h] = value.split("x").map(Number);
+        await vt.applyConstraints({ width: { exact: w }, height: { exact: h }, resizeMode: "none" });
+      }
+      describe(vt);
+    } catch {
+      setProblem("Diesen Modus kann die Kamera nicht. Nimm einen anderen.");
+    }
+  }
+
   const options = devices.filter((d) => d.deviceId === source || !taken.includes(d.deviceId));
   return (
     <div className="cam-stage">
@@ -283,8 +343,28 @@ function Stage({ view, source, phoneStream, devices, taken, onPick, locked, onSt
               onLoadedMetadata={(e) => e.currentTarget.videoWidth && setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />
             <canvas ref={canvas} />
             <span className="cam-tag">{cfg.name}</span>
+            {lead > 0 && <span className="cam-lead" aria-hidden="true">{lead}</span>}
           </div>
-          <p className="muted small">{cfg.how}</p>
+          {source !== PHONE && (
+            <label className="cam-pick cam-res">Aufnahmemodus
+              <select value={mode} onChange={(e) => setResolution(e.target.value)} disabled={locked}>
+                {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+          )}
+          <p className="muted small">
+            {cfg.how}
+            {info?.w ? ` Kamera liefert ${info.w} × ${info.h}${info.maxW && info.maxW !== info.w ? ` (kann bis ${info.maxW} × ${info.maxH})` : ""}${info.label ? `, ${info.label}` : ""}.` : ""}
+            {info?.w && info.maxW && info.maxH && Math.abs(info.w / info.h - info.maxW / info.maxH) > 0.05
+              ? " Das Format weicht vom größten Modus der Kamera ab; dann schneidet sie zu. Probiere einen anderen Aufnahmemodus." : ""}
+          </p>
+          {source !== PHONE && (
+            <p className="muted small">
+              Wirkt das Bild zu nah? Unter macOS beschneiden „Mittelpunkt“ (Center Stage) und die iPhone-Kamera (Continuity)
+              das Bild selbsttätig. Beides schaltest du im Kontrollzentrum unter „Video-Effekte“ aus, während die Kamera läuft.
+              Prüfe auch am Kameranamen oben, ob wirklich die eingebaute Kamera genommen wird.
+            </p>
+          )}
         </>
       ) : <p className="muted small">Keine Kamera gewählt. {cfg.how}</p>}
       {problem && <p className="error small">{problem}</p>}
@@ -300,6 +380,10 @@ export default function FitCamera({ bike, fitting, body = {} }) {
   const [devices, setDevices] = useState([]);
   const [sources, setSources] = useState({ side: "", front: "" });   // Kamera je Ansicht, leer = aus
   const [left, setLeft] = useState(CAPTURE_S);
+  const [leadS, setLeadS] = useState(() => {        // Vorlauf, damit man noch aufs Rad kommt
+    try { const v = Number(localStorage.getItem("bh-fit-lead")); return LEADS.includes(v) ? v : 10; } catch { return 10; }
+  });
+  const [count, setCount] = useState(0);            // laufender Vorlauf
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState({});        // { side: {metrics, blob, url, times, poses}, front: {...} }
   const [shown, setShown] = useState("side");
@@ -313,6 +397,7 @@ export default function FitCamera({ bike, fitting, body = {} }) {
   const sig = useRef(null), peer = useRef(null);
   const streams = useRef({});       // laufende Ströme je Ansicht, von den Bühnen gemeldet
   const recorders = useRef([]);
+  const abort = useRef(false);      // Vorlauf abgebrochen
   const [ready, setReady] = useState({});    // welche Ansicht liefert gerade ein Bild (für Knopf und Aufnahme)
   const onStream = useCallback((view, s) => {
     streams.current[view] = s;
@@ -402,7 +487,17 @@ export default function FitCamera({ bike, fitting, body = {} }) {
     const active = Object.keys(VIEWS).filter((v) => sources[v] && streams.current[v]);
     if (!active.length) { setError("Wähle mindestens eine Kamera aus."); return; }
     if (!window.MediaRecorder) { setError("Dieser Browser kann kein Video aufnehmen."); return; }
-    setError(""); setStage("record"); setLeft(CAPTURE_S);
+    setError("");
+    if (leadS > 0) {                 // Vorlauf: Zeit, aufs Rad zu steigen und in Tritt zu kommen
+      setStage("lead"); abort.current = false;
+      for (let n = leadS; n > 0; n--) {
+        setCount(n);
+        await new Promise((r) => setTimeout(r, 1000));
+        if (abort.current) { setCount(0); setStage("setup"); return; }
+      }
+      setCount(0);
+    }
+    setStage("record"); setLeft(CAPTURE_S);
     const mimeType = pickMime();
     const running = active.map((v) => {
       const chunks = [];
@@ -507,11 +602,11 @@ export default function FitCamera({ bike, fitting, body = {} }) {
       {!secure && <p className="error small">Der Browser gibt die Kamera nur über HTTPS frei (oder auf localhost). Öffne BikeHelper über die https-Adresse.</p>}
       {secure && stage === "idle" && <div className="actions"><button className="btn primary" onClick={findCameras} disabled={busy}>Kameraanalyse starten</button></div>}
 
-      {(stage === "setup" || stage === "record") && (
+      {(stage === "setup" || stage === "record" || stage === "lead") && (
         <>
           <div className="cam-phone">
             {phone.status === "off" && (
-              <button type="button" className="btn small" onClick={linkPhone} disabled={stage === "record"}>Handy als zweite Kamera</button>
+              <button type="button" className="btn small" onClick={linkPhone} disabled={stage !== "setup"}>Handy als zweite Kamera</button>
             )}
             {phone.status === "linking" && <span className="muted small">Kopplung wird vorbereitet …</span>}
             {phone.code && phone.status !== "live" && (
@@ -526,7 +621,7 @@ export default function FitCamera({ bike, fitting, body = {} }) {
             {phone.status === "live" && (
               <span className="chips">
                 <span className="chip chip-strong">Handy verbunden</span>
-                <button type="button" className="link small" onClick={dropPhone} disabled={stage === "record"}>trennen</button>
+                <button type="button" className="link small" onClick={dropPhone} disabled={stage !== "setup"}>trennen</button>
               </span>
             )}
             {phone.error && <span className="error small">{phone.error}</span>}
@@ -536,24 +631,37 @@ export default function FitCamera({ bike, fitting, body = {} }) {
             {Object.keys(VIEWS).map((v) => (
               <Stage key={v} view={v} source={sources[v]} phoneStream={phone.stream} devices={devices}
                 taken={Object.entries(sources).filter(([k]) => k !== v).map(([, x]) => x).filter(Boolean)}
-                locked={stage === "record"} onPick={(k, id) => setSources((p) => ({ ...p, [k]: id }))} onStream={onStream} />
+                locked={stage !== "setup"} lead={count} onPick={(k, id) => setSources((p) => ({ ...p, [k]: id }))} onStream={onStream} />
             ))}
           </div>
 
-          <div className="actions">
-            <button className="btn primary" onClick={record} disabled={stage === "record" || !picked.length}>
-              {stage === "record" ? `Aufnahme läuft … noch ${left} s`
+          <div className="actions cam-start">
+            <button className="btn primary" onClick={record} disabled={stage !== "setup" || !picked.length}>
+              {stage === "lead" ? `Startet in ${count} s …`
+                : stage === "record" ? `Aufnahme läuft … noch ${left} s`
                 : picked.length > 1 ? `Beide Ansichten aufnehmen (${CAPTURE_S} s)`
                 : picked.length === 1 ? `${VIEWS[picked[0]].name} aufnehmen (${CAPTURE_S} s)` : "Keine Kamera gewählt"}
             </button>
+            {stage === "lead" && <button className="btn" onClick={() => { abort.current = true; }}>Abbrechen</button>}
+            <label className="cam-pick cam-lead-pick">Vorlauf
+              <select value={leadS} disabled={stage !== "setup"}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setLeadS(v);
+                  try { localStorage.setItem("bh-fit-lead", String(v)); } catch { /* ohne Speicher */ }
+                }}>
+                {LEADS.map((v) => <option key={v} value={v}>{v === 0 ? "keiner" : `${v} s`}</option>)}
+              </select>
+            </label>
             {shots.length > 0 && stage === "setup" && <button className="btn" onClick={() => setStage("review")}>Zur Auswertung</button>}
-            <button className="btn" onClick={close} disabled={stage === "record"}>Kamera schließen</button>
+            <button className="btn" onClick={close} disabled={stage !== "setup"}>Kamera schließen</button>
           </div>
           <p className="muted small">
             {picked.length > 1
               ? "Beide Kameras nehmen gleichzeitig auf, danach wird eine nach der anderen ausgewertet."
               : "Hast du nur eine Kamera, nimm erst die Seite auf, stelle sie dann um und nimm die Front auf."}
-            {" "}Trete gleichmäßig in deiner gewohnten Haltung, am besten mit 80 bis 90 Umdrehungen. Die Linien im Bild zeigen, was erkannt wird.
+            {" "}Der Vorlauf gibt dir Zeit, aufs Rad zu steigen und in Tritt zu kommen; er zählt groß im Bild herunter.
+            Trete gleichmäßig in deiner gewohnten Haltung, am besten mit 80 bis 90 Umdrehungen. Die Linien im Bild zeigen, was erkannt wird.
           </p>
         </>
       )}

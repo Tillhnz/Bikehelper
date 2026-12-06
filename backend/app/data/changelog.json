@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-06.3",
+    "date": "2026-12-06",
+    "title": "Kameraanalyse: Vorlauf, Zeitlupe und ruhigeres Overlay",
+    "changes": [
+      "Vor der Aufnahme läuft jetzt ein Vorlauf, der groß im Bild herunterzählt. Einstellbar auf keinen, 10, 15 oder 20 Sekunden, und er wird gemerkt. Abbrechen geht jederzeit.",
+      "Der Abspieler kann Zeitlupe: 0,25×, 0,5×, 0,75× oder 1×, voreingestellt 0,5×. Dazu Pause, Einzelbildschritte und ein Schalter, der die Linien ausblendet, damit man das reine Bild sieht.",
+      "Das Overlay ist ruhiger: Die Punkte werden leicht geglättet, bei einem Bild ohne Erkennung bleibt die letzte Pose kurz blass stehen statt zu blinken, und die Seitenwahl für die Winkelbögen kippt nicht mehr zwischen links und rechts. Außerdem wird erst gezeichnet, wenn die Bildgröße bekannt ist: Vorher konnte das Skelett versetzt zum Bild liegen.",
+      "Gegen beschnittene Kamerabilder: Der Browser darf das Bild nicht mehr selbst skalieren, unter jeder Vorschau steht die tatsächliche Auflösung samt Kameraname, und der Aufnahmemodus lässt sich von Hand wählen."
+    ]
+  },
+  {
     "id": "2026-12-06.2",
     "date": "2026-12-06",
     "title": "Kameraanalyse: beide Ansichten gleichzeitig, kein Zoom, Hinweis aufs Handy",

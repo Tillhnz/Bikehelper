@@ -6,13 +6,51 @@ const DEG = 180 / Math.PI;
 
 const vis = (p) => (p?.visibility ?? 1) >= MIN_VIS;
 
-/** Zeichnet Skelett und Winkel. `view` ist "side" oder "front". */
-export function drawPose(canvas, video, lm, view = "side") {
+// Gedächtnis je Canvas: geglättete Punkte, Zeitpunkt der letzten Erkennung und die gewählte Körperseite.
+// Ohne das springt die Zeichnung: Einzelne Bilder ohne Erkennung lassen sie blinken, das Rauschen der
+// Punkte lässt sie zappeln, und die Seitenwahl kippt von Bild zu Bild zwischen links und rechts.
+const memory = new WeakMap();
+const HOLD_MS = 350;        // so lange bleibt die letzte Pose stehen, wenn ein Bild nichts erkennt
+const SMOOTH = 0.45;        // Anteil des neuen Werts; kleiner heißt ruhiger
+const JUMP = 0.12;          // größere Sprünge sind echte Bewegung und werden nicht geglättet
+
+function remember(canvas) {
+  let st = memory.get(canvas);
+  if (!st) { st = { pts: null, seen: 0, side: null, votes: 0 }; memory.set(canvas, st); }
+  return st;
+}
+
+/** Punkte glätten, aber schnelle Bewegungen durchlassen. */
+function smooth(prev, next) {
+  if (!prev || prev.length !== next.length) return next.map((p) => ({ ...p }));
+  return next.map((p, i) => {
+    const q = prev[i];
+    if (!q || Math.hypot(p.x - q.x, p.y - q.y) > JUMP) return { ...p };
+    return { x: q.x + (p.x - q.x) * SMOOTH, y: q.y + (p.y - q.y) * SMOOTH, visibility: p.visibility };
+  });
+}
+
+/**
+ * Zeichnet Skelett und Winkel. `view` ist "side" oder "front".
+ * opts.steady glättet und hält die letzte Pose kurz (für das Livebild); im Abspieler bleibt es aus,
+ * damit dort genau das zu sehen ist, was gemessen wurde.
+ */
+export function drawPose(canvas, video, lm, view = "side", opts = {}) {
   const ctx = canvas.getContext("2d");
-  const w = video?.videoWidth || canvas.width || 640;
-  const h = video?.videoHeight || canvas.height || 360;
+  const w = video?.videoWidth || 0, h = video?.videoHeight || 0;
+  if (!w || !h) {                      // Maße noch unbekannt: lieber nichts zeichnen als daneben
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   ctx.clearRect(0, 0, w, h);
+  const st = remember(canvas);
+  const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  if (opts.steady) {
+    if (lm) { st.pts = smooth(st.pts, lm); st.seen = now; lm = st.pts; }
+    else if (st.pts && now - st.seen < HOLD_MS) { lm = st.pts; ctx.globalAlpha = 0.65; }
+    else { st.pts = null; }
+  }
   if (!lm) return;
   const P = (i) => ({ x: lm[i].x * w, y: lm[i].y * h, v: lm[i].visibility ?? 1 });
   const line = (a, b, col, width, dash) => {
@@ -31,7 +69,7 @@ export function drawPose(canvas, video, lm, view = "side") {
     ctx.fillStyle = COL.joint; ctx.beginPath(); ctx.arc(p.x, p.y, 4 * scale, 0, 7); ctx.fill();
   }
 
-  const k = pickSide(lm);
+  const k = stickySide(lm, st);
   if (view === "side" && k != null) {
     const sh = P(JOINTS.shoulder[k]), hi = P(JOINTS.hip[k]), kn = P(JOINTS.knee[k]), an = P(JOINTS.ankle[k]);
     const el = P(JOINTS.elbow[k]), wr = P(JOINTS.wrist[k]);
@@ -58,13 +96,20 @@ export function drawPose(canvas, video, lm, view = "side") {
         `Becken ${fmt(Math.abs(Math.atan2(hr.y - hl.y, hr.x - hl.x) * DEG))}°`, scale);
     }
   }
+  ctx.globalAlpha = 1;
 }
 
-function pickSide(lm) {
+/** Körperseite für die Winkelbögen. Sie bleibt stehen, bis die andere Seite mehrere Bilder lang klar besser ist. */
+function stickySide(lm, st) {
   const sum = (ids) => ids.reduce((s, i) => s + (lm[i]?.visibility ?? 0), 0);
   const l = sum([11, 23, 25, 27]), r = sum([12, 24, 26, 28]);
-  if (Math.max(l, r) < 4 * MIN_VIS) return null;
-  return l >= r ? 0 : 1;
+  if (Math.max(l, r) < 4 * MIN_VIS) return st.side;
+  const better = l >= r ? 0 : 1;
+  if (st.side === null) { st.side = better; st.votes = 0; return st.side; }
+  if (better === st.side) { st.votes = 0; return st.side; }
+  st.votes = Math.abs(l - r) > 0.5 ? st.votes + 1 : 0;   // nur deutliche Unterschiede zählen
+  if (st.votes >= 8) { st.side = better; st.votes = 0; }
+  return st.side;
 }
 
 const fmt = (x) => String(Math.round(x)).replace(".", ",");
