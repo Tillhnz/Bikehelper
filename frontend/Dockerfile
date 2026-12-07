@@ -12,7 +12,7 @@ RUN mkdir -p public/mediapipe && cp -r node_modules/@mediapipe/tasks-vision/wasm
  || (echo "Hinweis: Modell nicht ladbar, Kameraanalyse bleibt ohne Funktion" && mkdir -p public/mediapipe)
 RUN npm run build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY page-headers.conf /etc/nginx/snippets/page-headers.conf
