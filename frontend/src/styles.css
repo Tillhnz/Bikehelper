@@ -51,7 +51,7 @@ code { background: var(--panel-2); padding: 0.1rem 0.4rem; border-radius: 4px; f
 
 /* ---------- Layout ---------- */
 
-.shell { display: grid; grid-template-columns: 230px 1fr; min-height: 100%; }
+.shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100%; }
 
 .sidebar {
   background: var(--ink-2);
@@ -292,7 +292,7 @@ input:focus, select:focus { border-color: var(--celeste); }
 .filters { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .filters input[type="search"] { width: 220px; }
 
-.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.table-wrap { overflow-x: auto; position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); }
 .rides { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .rides th { text-align: left; font-weight: 500; color: var(--mute); padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--line); }
 .rides td { padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -320,7 +320,7 @@ input:focus, select:focus { border-color: var(--celeste); }
 /* ---------- Mobile ---------- */
 
 @media (max-width: 800px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap;
     gap: 0.75rem 1.25rem; padding: 0.75rem 1rem; border-right: 0; border-bottom: 1px solid var(--line);
@@ -644,14 +644,14 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: 999px; }
   .sidebar-foot { margin: 0; }
   .sidebar nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
-    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0;
     background: rgba(18, 28, 40, 0.97); backdrop-filter: blur(8px);
     border-top: 1px solid var(--line);
     padding: 0.3rem 0.2rem calc(0.3rem + env(safe-area-inset-bottom));
   }
   .sidebar nav a {
     flex-direction: column; justify-content: center; gap: 0.15rem; padding: 0.4rem 0.1rem; border-radius: 10px;
-    font-size: 0.62rem; line-height: 1.1; text-align: center; min-height: 52px;
+    font-size: clamp(0.62rem, 2.85vw, 0.7rem); line-height: 1.1; text-align: center; min-height: 52px; min-width: 0;
   }
   .sidebar nav a:hover, .sidebar nav a.active:hover { padding-left: 0.1rem; }
   .sidebar nav a.active { background: transparent; color: var(--celeste); }
@@ -694,6 +694,7 @@ input[type="range"]:focus-visible { outline-offset: 0; border-radius: 999px; }
   /* Ratgeber */
   .pick { flex-basis: 132px; }
   .pick-row.types .pick { min-width: 100px; }
+  .pick-title { white-space: normal; overflow-wrap: anywhere; }
   .stage-view { padding: 0.6rem 0.4rem 0.1rem; }
   .slider-value { font-size: 1.15rem; }
   .segmented { width: 100%; }
@@ -1597,14 +1598,19 @@ h1 { text-shadow: 0 2px 24px color-mix(in srgb, var(--celeste) 25%, transparent)
 
 /* Schwebende Menüleiste: Seitenleiste und Tabs unten lösen sich vom Rand, mit Glas, Rundung und Schatten */
 @media (min-width: 801px) {
-  .shell { grid-template-columns: 250px 1fr; }
+  .shell { grid-template-columns: 250px minmax(0, 1fr); }
   .sidebar { top: 0.75rem; height: calc(100vh - 1.5rem); margin: 0.75rem 0 0.75rem 0.75rem; border: 1px solid var(--line); border-radius: 26px;
     box-shadow: inset 0 1px 0 var(--glass-hi), 0 24px 60px -30px rgba(0, 0, 0, 0.8); overflow-y: auto; }
 }
 @media (max-width: 800px) {
   .sidebar { position: sticky; top: 0.5rem; z-index: 900; margin: 0.5rem 0.6rem 0; border: 1px solid var(--line); border-radius: 20px;
-    background: var(--glass-strong); backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%);
+    background: var(--glass-strong);
     box-shadow: inset 0 1px 0 var(--glass-hi), 0 14px 34px -22px rgba(0, 0, 0, 0.7); }
+  /* Der Weichzeichner liegt auf einer eigenen Schicht, nicht auf der Leiste selbst: Ein Element mit
+     backdrop-filter wird zum Bezugspunkt für alles, was darin fest steht. Sonst klebt die untere
+     Menüleiste (position: fixed) am unteren Rand dieser Kopfleiste statt am unteren Bildschirmrand. */
+  .sidebar::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%); }
   .sidebar nav { left: 0.6rem; right: 0.6rem; bottom: calc(0.6rem + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 26px;
     padding: 0.3rem; box-shadow: inset 0 1px 0 var(--glass-hi), 0 18px 44px -16px rgba(0, 0, 0, 0.75); }
   .sidebar nav a { border-radius: 20px; }

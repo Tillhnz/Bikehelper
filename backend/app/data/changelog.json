@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-14.1",
+    "date": "2026-12-14",
+    "title": "Darstellung auf allen Seiten geradegerückt",
+    "changes": [
+      "Fehler behoben: Auf dem Handy saß die untere Menüleiste oben und lag über Logo, Suche und Abmelden. Ursache war der Weichzeichner auf der Kopfleiste: Ein Element mit backdrop-filter wird zum Bezugspunkt für alles, was darin fest steht, also klebte die Leiste am unteren Rand der Kopfleiste statt am Bildschirmrand. Der Weichzeichner liegt jetzt auf einer eigenen Schicht.",
+      "Fehler behoben: Auf schmalen Bildschirmen (unter etwa 395 Pixel) ließ sich jede Seite seitlich verschieben, weil die Inhaltsspalte nicht unter ihren Inhalt schrumpfen durfte. Geprüft sind jetzt alle 15 Seiten bei 320, 360, 390, 768, 1024 und 1440 Pixel, hell und dunkel: kein seitliches Verschieben mehr.",
+      "Fehler behoben: In der Fahrtenliste zog ein unsichtbarer Hilfstext für Screenreader die ganze Seite 117 Pixel in die Breite.",
+      "Die Beschriftungen der unteren Menüleiste wachsen jetzt mit der Bildschirmbreite (vorher fest 9,9 Pixel), und auf schmalen Bildschirmen brechen die Auswahlkacheln im Ratgeber um, statt Wörter abzuschneiden."
+    ]
+  },
+  {
     "id": "2026-12-06.4",
     "date": "2026-12-06",
     "title": "Kameraanalyse: Abspieler repariert, Ton und Dauer",
