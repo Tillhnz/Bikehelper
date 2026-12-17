@@ -232,7 +232,7 @@ def test_rules_explain_their_wear_breakdown():
     with TestClient(app) as c:
         h = _register(c, "zusammensetzung@example.com")
         uid = c.get("/api/me", headers=h).json()["id"]
-        bike = c.post("/api/bikes", headers=h, json={"name": "Zerlegt", "type": "road"}).json()
+        bike = c.post("/api/bikes", headers=h, json={"name": "Zerlegt", "type": "road", "purchased_at": "2026-05-01"}).json()
         with SessionLocal() as db:
             # Ohne Einbaudatum zählt die App keine Kilometer: Teile vor der Fahrt eingebaut
             for comp in db.scalars(select(Component).where(Component.bike_id == bike["id"])):
